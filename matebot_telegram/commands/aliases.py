@@ -155,7 +155,7 @@ class AliasCallbackQuery(BaseCallbackQuery):
             return
 
         if aliases[0].user_id != issuer.id:
-            await update.callback_query.answer("Only owner of the account can answer this question!", show_alert=True)
+            await update.callback_query.answer("Only the owner of the account can answer this question!", show_alert=True)
             return
         return aliases[0], issuer
 

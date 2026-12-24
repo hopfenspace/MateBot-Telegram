@@ -37,16 +37,6 @@ systems) to this file and run `systemctl daemon-reload`. You should now have a
 systemd service `matebot-telegram` that can be started and stopped easily.
 To enable auto-start at system boot, use `systemctl enable matebot-telegram`.
 
-### Tests
-
-The unit tests don't need any server: `venv/bin/python3 -m unittest tests.test_units`
-
-The end-to-end tests run the bot against a fake Telegram server and a real,
-temporary instance of the [MateBot API](https://github.com/hopfenspace/MateBot).
-They expect its repository with a virtual environment in `../MateBot` (or in
-the path in the environment variable `MATEBOT_CORE_DIR`), otherwise they are skipped:
-`venv/bin/python3 -m unittest tests.e2e.test_e2e`
-
 ## License
 
 See [license](LICENSE).

@@ -87,7 +87,7 @@ async def send_auto_share_messages(
             )
 
         (logger or _logger).debug(f"Detaching auto share message call for {share_type} {share_id} to job queue")
-        job_queue.run_once(_send_auto_share_messages, 0)
+        job_queue.run_once(_send_auto_share_messages, 0, job_kwargs={"misfire_grace_time": None})
         return True
 
     logger = logger or _logger
@@ -149,7 +149,7 @@ async def update_all_shared_messages(
             )
 
         (logger or _logger).debug(f"Detaching update share message call for {share_type} {share_id} to job queue")
-        job_queue.run_once(_update_all_shared_messages, 0)
+        job_queue.run_once(_update_all_shared_messages, 0, job_kwargs={"misfire_grace_time": None})
         return True
 
     async def edit_msg(**kwargs):

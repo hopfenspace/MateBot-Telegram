@@ -5,6 +5,7 @@ MateBot command executor classes for /donate and its callback queries
 import telegram
 from matebot_sdk.exceptions import APIException
 
+from .. import util
 from ..base import BaseCallbackQuery, BaseCommand
 from ..parsing.types import amount_type
 from ..parsing.util import Namespace
@@ -37,7 +38,7 @@ class DonateCommand(BaseCommand):
         msg = update.effective_message
         issuer = await self.client.get_core_user(msg.from_user)
         if issuer.privilege < issuer.privilege.VOUCHED:
-            msg.reply_text("You are not permitted to use this feature. See /help for details.")
+            await msg.reply_text("You are not permitted to use this feature. See /help for details.")
             return
 
         formatted_amount = self.client.format_balance(args.amount)
@@ -45,7 +46,7 @@ class DonateCommand(BaseCommand):
             telegram.InlineKeyboardButton("CONFIRM", callback_data=f"donate confirm {args.amount} {msg.from_user.id}"),
             telegram.InlineKeyboardButton("ABORT", callback_data=f"donate abort {args.amount} {msg.from_user.id}")
         ]])
-        msg.reply_text(f"Do you want to donate {formatted_amount} to the community?", reply_markup=keyboard)
+        await msg.reply_text(f"Do you want to donate {formatted_amount} to the community?", reply_markup=keyboard)
 
 
 class DonateCallbackQuery(BaseCallbackQuery):
@@ -76,18 +77,18 @@ class DonateCallbackQuery(BaseCallbackQuery):
         receiver = await self.client.community
 
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer(f"Only the creator of this donation can confirm it!")
+            await update.callback_query.answer(f"Only the creator of this donation can confirm it!")
             return
 
         try:
             transaction = await self.client.create_transaction(sender, receiver, amount, "donation")
-            update.callback_query.message.edit_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 f"Okay, you sent {self.client.format_balance(transaction.amount)} to the community!",
                 reply_markup=telegram.InlineKeyboardMarkup([])
             )
         except APIException as exc:
             self.logger.warning(f"{type(exc).__name__}: {exc.message} ({exc.status}, {exc.details})")
-            update.callback_query.edit_message_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 f"Your donation has been rejected. No money has been transferred:\n{exc.message}"
             )
 
@@ -105,10 +106,10 @@ class DonateCallbackQuery(BaseCallbackQuery):
         original_sender = int(original_sender)
 
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer(f"Only the creator of this transaction can abort it!")
+            await update.callback_query.answer(f"Only the creator of this transaction can abort it!")
             return
 
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             "You aborted the operation. No money has been donated.",
             reply_markup=telegram.InlineKeyboardMarkup([])
         )

@@ -8,13 +8,11 @@ import typing
 import telegram.ext
 
 
-class FilteredChosenInlineResultHandler(telegram.ext.Handler):
+class FilteredChosenInlineResultHandler(telegram.ext.BaseHandler):
     """
     Handler class to filter chosen inline result queries based on patterns for their result IDs
 
-    Note that this handler class does not support the old handler
-    API without the CallbackContext parameter. It's primary design
-    is to help create more chosen inline result handlers because
+    The primary design of this class is to help create more chosen inline result handlers because
     otherwise only one would be supported out of the box.
 
     :param callback: callback function for this handler that will be called to handle this update
@@ -33,7 +31,7 @@ class FilteredChosenInlineResultHandler(telegram.ext.Handler):
 
         :param update: incoming Telegram Update
         :type update: telegram.Update
-        :return: information to the dispatcher if this handler should handle the update
+        :return: information to the application if this handler should handle the update
         :rtype: typing.Union[bool, re.Match]
         """
 

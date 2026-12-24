@@ -14,7 +14,7 @@ import tornado.web
 from matebot_sdk import schemas
 from matebot_sdk.base import BaseCallbackDispatcher, CALLBACK_TYPE
 
-from . import config, util
+from . import config
 
 
 dispatcher: Optional["APICallbackDispatcher"] = None  # will be available at runtime
@@ -24,6 +24,7 @@ class APICallbackDispatcher(BaseCallbackDispatcher):
     def __init__(self, bot: telegram.Bot):
         super().__init__(logger=logging.getLogger("api-callback"))
         self.bot = bot
+        self._lock = asyncio.Lock()
 
         global dispatcher
         dispatcher = self
@@ -33,15 +34,31 @@ class APICallbackDispatcher(BaseCallbackDispatcher):
             lambda *_: self.logger.info("Core API server seems to be started now")
         )
 
-    def run_callback(self, func: CALLBACK_TYPE, event: schemas.Event, *args, **kwargs):
+    async def dispatch(self, events: schemas.EventsNotification) -> None:
+        """
+        Dispatch an incoming events notification, running all callback handlers one after another
+
+        This overwrites the implementation of the SDK, which can't await the callback handlers.
+        """
+
+        async with self._lock:
+            for event in events.events:
+                for target, args, kwargs in self._storage.get(event.event, []):
+                    try:
+                        await self.run_callback(target, event, *args, **kwargs)
+                    except Exception as exc:
+                        self.logger.exception(
+                            f"{type(exc).__name__} in callback handler {target} "
+                            f"for event {event!r} with {args}, {kwargs}"
+                        )
+
+    async def run_callback(self, func: CALLBACK_TYPE, event: schemas.Event, *args, **kwargs):
         self.logger.debug(f"Handling callback for {event.event}: {func}")
         result = func(event)
         if result is not None:
             if not inspect.isawaitable(result):
                 raise TypeError(f"{func} should return Optional[Awaitable[None]], but got {type(result)}")
-            if not util.event_loop:
-                raise RuntimeError(f"Event loop is not defined, can't run coroutine {result}")
-            asyncio.run_coroutine_threadsafe(result, loop=util.event_loop).result()
+            await result
 
 
 class APICallbackApp(tornado.web.Application):
@@ -94,4 +111,4 @@ class APICallbackHandler(tornado.web.RequestHandler):
             f"Dispatching {notifications.number} events via global dispatcher: "
             f"{[e.event.value for e in notifications.events]}"
         )
-        dispatcher.dispatch(notifications)
+        await dispatcher.dispatch(notifications)

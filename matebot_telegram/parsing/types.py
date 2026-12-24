@@ -4,14 +4,13 @@ See :class:`mate_bot.parsing.actions.Action`'s type parameter
 """
 
 import re
-import asyncio
 from typing import Union
 
 import telegram
 from matebot_sdk import schemas
 
 from .util import EntityString
-from .. import client, config, err, util
+from .. import client, config, err
 from ..base import BaseCommand
 
 
@@ -89,20 +88,18 @@ def natural(arg: str) -> int:
     return result
 
 
-def _conv_arg_to_user(arg: EntityString, allow_foreign_user: bool) -> schemas.User:
-    if arg.entity and arg.entity.type == telegram.constants.MESSAGEENTITY_TEXT_MENTION:
-        coroutine = client.client.get_core_user(arg.entity.user, foreign_user=allow_foreign_user)
-    elif arg.entity is None or arg.entity.type == telegram.constants.MESSAGEENTITY_MENTION:
+async def _conv_arg_to_user(arg: EntityString, allow_foreign_user: bool) -> schemas.User:
+    if arg.entity and arg.entity.type == telegram.MessageEntity.TEXT_MENTION:
+        return await client.client.get_core_user(arg.entity.user, foreign_user=allow_foreign_user)
+    elif arg.entity is None or arg.entity.type == telegram.MessageEntity.MENTION:
         name = str(arg)
         if name.startswith("@"):
             name = name[1:]
-        coroutine = client.client.get_core_user(name, foreign_user=allow_foreign_user)
-    else:
-        raise err.ParsingError('No user mentioned. Try with "@".')
-    return asyncio.run_coroutine_threadsafe(coroutine, loop=util.event_loop).result()
+        return await client.client.get_core_user(name, foreign_user=allow_foreign_user)
+    raise err.ParsingError('No user mentioned. Try with "@".')
 
 
-def user_type(arg: EntityString) -> schemas.User:
+async def user_type(arg: EntityString) -> schemas.User:
     """
     Convert an entity string into a User schema
 
@@ -113,10 +110,10 @@ def user_type(arg: EntityString) -> schemas.User:
     :raises ValueError: when username is ambiguous or the argument wasn't a mention
     """
 
-    return _conv_arg_to_user(arg, False)
+    return await _conv_arg_to_user(arg, False)
 
 
-def any_user_type(arg: EntityString) -> schemas.User:
+async def any_user_type(arg: EntityString) -> schemas.User:
     """
     Convert an entity string into a User schema, allowing foreign users that never used this application
 
@@ -127,7 +124,7 @@ def any_user_type(arg: EntityString) -> schemas.User:
     :raises ValueError: when username is ambiguous or the argument wasn't a mention
     """
 
-    return _conv_arg_to_user(arg, True)
+    return await _conv_arg_to_user(arg, True)
 
 
 def command(arg: str) -> BaseCommand:
@@ -147,7 +144,7 @@ def command(arg: str) -> BaseCommand:
         raise ValueError(f"{arg} is an unknown command")
 
 
-def extended_consumable_type(arg: str) -> Union[schemas.Consumable, str]:
+async def extended_consumable_type(arg: str) -> Union[schemas.Consumable, str]:
     """
     Convert the string into a consumable schema, if found, or the special string "?"
 
@@ -160,7 +157,7 @@ def extended_consumable_type(arg: str) -> Union[schemas.Consumable, str]:
 
     if arg.strip() == "?":
         return "?"
-    for consumable in asyncio.run_coroutine_threadsafe(client.client.get_consumables(), loop=util.event_loop).result():
+    for consumable in await client.client.get_consumables():
         if consumable.name.lower() == arg.lower():
             return consumable
     raise ValueError(f"{arg} is no known consumable")

@@ -4,19 +4,21 @@ MateBot collection of command executors
 The configuration entrypoint of this package is the ``setup`` function.
 """
 
+import logging
+
 from telegram.ext import (
-    Dispatcher as _Dispatcher,
+    Application as _Application,
     CommandHandler as _CommandHandler,
     CallbackQueryHandler as _CallbackQueryHandler,
     MessageHandler as _MessageHandler
 )
 
 
-def setup(dispatcher: _Dispatcher):
+async def setup(application: _Application):
     """
     Setup all handlers for various commands, callbacks, inline queries or messages
 
-    This function performs all in-place operations on the given dispatcher object
+    This function performs all in-place operations on the given application object
     to make all functionality of the Telegram bot available at runtime. It will
     also import the required modules inside this function, so that the command
     modules can be sure that certain other modules are ready to be imported, too.
@@ -78,13 +80,11 @@ def setup(dispatcher: _Dispatcher):
         ZwegatCommand()
     ]
     for command in commands:
-        dispatcher.add_handler(
-            _CommandHandler(command.name, command, run_async=True),
-            group=0
-        )
-    bot_commands = sorted([cmd.bot_command for cmd in commands] + get_consumable_commands(), key=lambda b: b.command)
-    dispatcher.bot.logger.info(f"Configuring {len(bot_commands)} bot commands ...")
-    dispatcher.bot.set_my_commands(bot_commands)
+        application.add_handler(_CommandHandler(command.name, command), group=0)
+    bot_commands = [cmd.bot_command for cmd in commands] + await get_consumable_commands()
+    bot_commands.sort(key=lambda b: b.command)
+    logging.getLogger("commands").info(f"Configuring {len(bot_commands)} bot commands ...")
+    await application.bot.set_my_commands(bot_commands)
 
     for callback_query in [
         AliasCallbackQuery(),
@@ -97,14 +97,11 @@ def setup(dispatcher: _Dispatcher):
         StartCallbackQuery(),
         VouchCallbackQuery()
     ]:
-        dispatcher.add_handler(
-            _CallbackQueryHandler(callback_query, pattern=callback_query.pattern, run_async=True),
-            group=1
-        )
+        application.add_handler(_CallbackQueryHandler(callback_query, pattern=callback_query.pattern), group=1)
 
     for message, filter_obj, group in [
         (ForwardReplyMessage(), ReplyMessageHandlerFilter(True, "forward"), 2),
         (ConsumeMessage(), CommandMessageFilter(False), 0),
         (CatchallReplyMessage(), ReplyMessageHandlerFilter(False, None), 2),
     ]:
-        dispatcher.add_handler(_MessageHandler(filter_obj, message, run_async=True), group=group)
+        application.add_handler(_MessageHandler(filter_obj, message), group=group)

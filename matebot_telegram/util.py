@@ -7,11 +7,9 @@ import json
 import asyncio
 import inspect
 import logging
-import threading
 import traceback
 from typing import Any, Awaitable, Callable, List, Optional
 
-import requests
 import telegram.ext
 
 from matebot_sdk import exceptions
@@ -19,42 +17,35 @@ from matebot_sdk import exceptions
 from . import client, config, shared_messages
 
 
-ASYNC_SLEEP_DURATION: float = 0.5
-
-event_loop: Optional[asyncio.AbstractEventLoop] = None
-event_thread_running: threading.Event = threading.Event()
-event_thread_started: threading.Event = threading.Event()
+MAX_TRACEBACK_LENGTH: int = telegram.constants.MessageLimit.MAX_TEXT_LENGTH - 96
 
 _logger = logging.getLogger("util")
-_auto_send_lock = threading.Lock()
+_auto_send_lock = asyncio.Lock()
 
 
-async def async_thread():
-    global event_loop
-    global event_thread_running
-    global event_thread_started
+def get_callback_message(query: telegram.CallbackQuery) -> telegram.Message:
+    """
+    Get the message of a callback query, which can be used to e.g. edit or answer it
 
-    event_loop = asyncio.get_event_loop()
-    _logger.debug(f"Event loop {event_loop} of {threading.current_thread()} has been announced globally")
-    event_thread_started.set()
+    Telegram only provides the chat and the ID of old messages, which are therefore considered
+    "inaccessible". However, those are still enough to interact with the message.
+    """
 
-    _logger.debug(f"Sleeping until {event_thread_running} gets set...")
-    while not event_thread_running.is_set():
-        await asyncio.sleep(ASYNC_SLEEP_DURATION)
-    _logger.info(f"Closing async thread {threading.current_thread()}...")
-
-
-event_thread: threading.Thread = threading.Thread(target=lambda: asyncio.run(async_thread()), name="AsyncWorkerThread")
+    message = query.message
+    if isinstance(message, telegram.InaccessibleMessage):
+        message = telegram.Message(message_id=message.message_id, date=message.date, chat=message.chat)
+        message.set_bot(query.get_bot())
+    return message
 
 
-def safe_call(
-        default: Callable[[], Any],
-        fallback: Callable[[], Any],
+async def safe_call(
+        default: Callable[[], Awaitable[Any]],
+        fallback: Callable[[], Optional[Awaitable[Any]]],
         use_result: bool = False,
         logger: logging.Logger = None
 ) -> Any:
     try:
-        result = default()
+        result = await default()
         return result if use_result else True
     except telegram.error.BadRequest as exc:
         if not str(exc).startswith("Can't parse entities"):
@@ -62,11 +53,13 @@ def safe_call(
         logger = logger or _logger
         logger.exception(f"Calling sender function {default} failed due to entity parsing problems: {exc!s}")
         result = fallback()
+        if inspect.isawaitable(result):
+            result = await result
         logger.debug(f"Calling fallback function {fallback} was successful instead.")
         return result if use_result else False
 
 
-def send_auto_share_messages(
+async def send_auto_share_messages(
         bot: telegram.Bot,
         share_type: shared_messages.ShareType,
         share_id: int,
@@ -74,13 +67,13 @@ def send_auto_share_messages(
         logger: Optional[logging.Logger] = None,
         keyboard: Optional[telegram.InlineKeyboardMarkup] = None,
         excluded: List[int] = None,
-        try_parse_mode: telegram.ParseMode = telegram.ParseMode.MARKDOWN,
+        try_parse_mode: str = telegram.constants.ParseMode.MARKDOWN,
         disable_notification: bool = True,
         job_queue: Optional[telegram.ext.JobQueue] = None
 ) -> bool:
     if job_queue is not None:
-        def _send_auto_share_messages(_):
-            send_auto_share_messages(
+        async def _send_auto_share_messages(_):
+            await send_auto_share_messages(
                 bot,
                 share_type,
                 share_id,
@@ -105,11 +98,11 @@ def send_auto_share_messages(
     receivers = getattr(config.config.auto_forward, share_type.value)
     logger.debug(f"Configured receivers of {share_type} ({share_id}) auto-forward: {receivers}")
     for receiver in receivers:
-        with _auto_send_lock:
+        async with _auto_send_lock:
             shared_message = client.client.shared_messages.get_messages(share_type, share_id)
             if receiver in [int(m.chat_id) for m in shared_message] + excluded:
                 continue
-            message = safe_call(
+            message = await safe_call(
                 lambda: bot.send_message(
                     chat_id=receiver,
                     text=text,
@@ -130,20 +123,20 @@ def send_auto_share_messages(
     return True
 
 
-def update_all_shared_messages(
+async def update_all_shared_messages(
         bot: telegram.Bot,
         share_type: shared_messages.ShareType,
         share_id: int,
         text: str,
         logger: Optional[logging.Logger] = None,
         keyboard: Optional[telegram.InlineKeyboardMarkup] = None,
-        try_parse_mode: telegram.ParseMode = telegram.ParseMode.MARKDOWN,
+        try_parse_mode: str = telegram.constants.ParseMode.MARKDOWN,
         delete_shared_messages: bool = False,
         job_queue: Optional[telegram.ext.JobQueue] = None
 ) -> bool:
     if job_queue is not None:
-        def _update_all_shared_messages(_):
-            update_all_shared_messages(
+        async def _update_all_shared_messages(_):
+            await update_all_shared_messages(
                 bot,
                 share_type,
                 share_id,
@@ -159,9 +152,9 @@ def update_all_shared_messages(
         job_queue.run_once(_update_all_shared_messages, 0)
         return True
 
-    def edit_msg(**kwargs):
+    async def edit_msg(**kwargs):
         try:
-            bot.edit_message_text(text=text, **kwargs)
+            await bot.edit_message_text(text=text, **kwargs)
         except telegram.error.BadRequest as exc:
             if not str(exc).startswith("Message is not modified: specified new message content"):
                 raise
@@ -171,7 +164,7 @@ def update_all_shared_messages(
     logger.debug(f"Found {len(msgs)} shared messages for {share_type} ({share_id})")
     success = True
     for msg in msgs:
-        success = success and safe_call(
+        success = success and await safe_call(
             lambda: edit_msg(
                 chat_id=msg.chat_id,
                 message_id=msg.message_id,
@@ -195,12 +188,12 @@ def update_all_shared_messages(
     return success
 
 
-def log_error(update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
+async def log_error(update: Optional[telegram.Update], context: telegram.ext.CallbackContext) -> None:
     """
     Log any error and its traceback to sys.stdout and send it to developers
 
     :param update: Telegram Update where the error probably occurred
-    :type update: telegram.Update
+    :type update: Optional[telegram.Update]
     :param context: context of the error
     :type context: telegram.ext.CallbackContext
     :return: None
@@ -209,42 +202,51 @@ def log_error(update: telegram.Update, context: telegram.ext.CallbackContext) ->
     logger = logging.getLogger("error")
     if update is None:
         logger.warning("Error handler called without Update object. Check for network/connection errors!")
-        token = config.config.token
-        response = requests.get(f"https://api.telegram.org/bot{token}/getme")
-        if response.status_code != 200:
+        try:
+            await context.bot.get_me()
+        except telegram.error.TelegramError:
             logger.error("Network check failed. Telegram API seems to be unreachable.")
         else:
             logger.debug("Network check succeeded. Telegram API seems to be reachable.")
 
-    if not any(sys.exc_info()) and getattr(context, "error", None) is None:
+    exc = getattr(context, "error", None) or sys.exc_info()[1]
+    if exc is None:
         logger.error("Error handler called without an exception. Stack trace following as debug message...")
         logger.debug("".join(traceback.format_stack()))
         return
 
-    cls, exc, tb = sys.exc_info() or (type(context.error), context.error, getattr(context.error, "__traceback__", None))
+    cls, tb = type(exc), exc.__traceback__
     logger.exception(
         f"Something raised an unhandled {cls} exception, it will be sent to the developers",
-        exc_info=context.error or True
+        exc_info=exc
     )
     if tb is None:
         logger.error("Traceback information is missing")
 
-    def send_to(env, rcv, text, parse_mode, extra_text=None) -> None:
+    async def send_to(env, rcv, text, parse_mode, extra_text=None) -> None:
         try:
-            msg = env.bot.send_message(rcv, text, parse_mode=parse_mode)
+            msg = await env.bot.send_message(rcv, text, parse_mode=parse_mode)
             if extra_text is not None:
-                msg.reply_text(extra_text, parse_mode=parse_mode, quote=True)
-        except telegram.TelegramError:
+                await msg.reply_text(extra_text, parse_mode=parse_mode, do_quote=True)
+        except telegram.error.TelegramError:
             logger.exception(f"Error while sending logs to {rcv}!")
             try:
-                env.bot.send_message(rcv, "*An error has occurred, but it crashed the error handler!*")
+                await env.bot.send_message(rcv, "*An error has occurred, but it crashed the error handler!*")
             except Exception as e:
                 logger.critical(f"{type(e).__name__} in the additional fallback error handler!", exc_info=True)
                 raise
             logger.info("A shortened error message has been emitted successfully.")
 
+    trace = "Missing traceback information. See logs."
+    if tb is not None:
+        # Only keep the end of long tracebacks, since the length of Telegram messages is limited
+        lines = traceback.format_exception(cls, exc, tb)
+        while len(lines) > 1 and len(str(lines)) > MAX_TRACEBACK_LENGTH:
+            lines.pop(0)
+        trace = f"```\n{lines}```"
+
     for receiver in config.config.chats.notification:
-        send_to(
+        await send_to(
             context,
             receiver,
             f"Unhandled exception: {exc}",
@@ -252,10 +254,10 @@ def log_error(update: telegram.Update, context: telegram.ext.CallbackContext) ->
         )
 
     for receiver in config.config.chats.stacktrace:
-        send_to(
+        await send_to(
             context,
             receiver,
-            f"```\n{traceback.format_exception(cls, exc, tb)}```" if tb else "Missing traceback information. See logs.",
+            trace,
             "Markdown"
         )
 
@@ -263,18 +265,18 @@ def log_error(update: telegram.Update, context: telegram.ext.CallbackContext) ->
         extra = "No Update object found."
         if update is not None:
             extra = json.dumps(update.to_dict(), indent=2, sort_keys=True)
-        send_to(
+        await send_to(
             context,
             receiver,
-            f"```\n{traceback.format_exception(cls, exc, tb)}```" if tb else "Missing traceback information. See logs.",
+            trace,
             "Markdown",
             f"Extended debug information:\n```\n{extra}```"
         )
 
 
-def execute_func(func: Callable[..., Optional[Awaitable]], logger: logging.Logger, *args, **kwargs):
+async def execute_func(func: Callable[..., Optional[Awaitable]], logger: logging.Logger, *args, **kwargs):
     """
-    Execute the given function or coroutine (on the target event loop in the later case) and await it
+    Execute the given function or coroutine function and await its result, if necessary
     """
 
     result = func(*args, **kwargs)
@@ -283,13 +285,13 @@ def execute_func(func: Callable[..., Optional[Awaitable]], logger: logging.Logge
             raise TypeError(f"'run' should return Optional[Awaitable[None]], but got {type(result)}")
 
         try:
-            return asyncio.run_coroutine_threadsafe(result, loop=event_loop).result()
+            return await result
         except exceptions.APIException as exc:
-            logger.warning(f"Unhandled exception from future of {result}: {type(exc).__name__}")
+            logger.warning(f"Unhandled exception from {result}: {type(exc).__name__}")
             raise
         except Exception as exc:
             logger.warning(
-                f"Unhandled exception from future of {result}: {type(exc).__name__}",
+                f"Unhandled exception from {result}: {type(exc).__name__}",
                 exc_info=True
             )
             raise

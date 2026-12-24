@@ -42,7 +42,7 @@ class ForwardCallbackQuery(BaseCallbackQuery):
         match = self.DATA_REGEX.match(self.data)
         if not match:
             self.logger.debug(f"Unknown forward callback query ignored: {self.data!r}")
-            cb.answer()
+            await cb.answer()
             return
         collective_type, collective_id, cmd, user_id = match.groups()
         collective_id, user_id = int(collective_id), int(user_id)
@@ -54,16 +54,16 @@ class ForwardCallbackQuery(BaseCallbackQuery):
         }[collective_type]
         collectives = await getter(id=collective_id, active=True)
         if len(collectives) != 1:
-            cb.answer()
+            await cb.answer()
             return
 
         if cmd == "abort":
             if cb.from_user.id != user_id:
-                cb.answer("You are not permitted to perform this operation.", show_alert=True)
+                await cb.answer("You are not permitted to perform this operation.", show_alert=True)
                 return
-            cb.delete_message()
+            await util.get_callback_message(cb).delete()
         elif cmd == "ask":
-            cb.message.reply_text(
+            await util.get_callback_message(cb).reply_text(
                 f"Do you want to share this {collective_type} with somebody who doesn't have access to this chat? "
                 f"Just reply to this message with the username and the {collective_type} will be forwarded privately.",
                 reply_markup=telegram.InlineKeyboardMarkup([[telegram.InlineKeyboardButton(
@@ -71,7 +71,7 @@ class ForwardCallbackQuery(BaseCallbackQuery):
                     callback_data=f"forward {collective_type} {collective_id} abort {cb.from_user.id}"
                 )]])
             )
-            cb.answer()
+            await cb.answer()
 
 
 class ForwardReplyMessage(BaseMessage):
@@ -112,7 +112,7 @@ class ForwardReplyMessage(BaseMessage):
         collectives = await getter(id=collective_id, active=True)
         if len(collectives) != 1:
             self.logger.warning(f"{collective_type} {collective_id} wasn't found during forward reply message handling")
-            msg.reply_to_message.delete()
+            await msg.reply_to_message.delete()
             return
         collective = collectives[0]
 
@@ -121,20 +121,20 @@ class ForwardReplyMessage(BaseMessage):
             core_user = await self.client.get_core_user(msg.text, foreign_user=True)
         except (err.MateBotException, exceptions.MateBotSDKException) as exc:
             self.logger.debug(f"During handling of the forward message {msg.text!r}: {exc!r}")
-            msg.reply_text(str(exc))
+            await msg.reply_text(str(exc))
             return
         telegram_user = self.client.find_telegram_user(core_user.id)
         if telegram_user is None:
             self.logger.debug(f"Core user {core_user.id} doesn't use this application; declining forwarding")
-            msg.reply_text(
+            await msg.reply_text(
                 f"Your search for {msg.text!r} found the user {core_user.name}. However, this user "
                 f"is either not registered with this MateBot frontend or hasn't set up a shared account "
                 f"on multiple applications. Therefore, forwarding this {collective_type} isn't possible."
             )
-            msg.reply_to_message.delete()
+            await msg.reply_to_message.delete()
             return
 
-        new_message = msg.bot.send_message(telegram_user[0], f"Forwarding a new {collective_id} to you ...")
+        new_message = await msg.get_bot().send_message(telegram_user[0], f"Forwarding a new {collective_id} to you ...")
 
         if collective_type == "communism":
             collective: schemas.Communism
@@ -144,8 +144,8 @@ class ForwardReplyMessage(BaseMessage):
                 new_message.chat_id,
                 new_message.message_id
             )
-            util.update_all_shared_messages(
-                msg.bot,
+            await util.update_all_shared_messages(
+                msg.get_bot(),
                 shared_messages.ShareType.COMMUNISM,
                 collective_id,
                 await communism.get_text(client.client, collective),
@@ -160,7 +160,7 @@ class ForwardReplyMessage(BaseMessage):
                 new_message.chat_id,
                 new_message.message_id
             )
-            util.update_all_shared_messages(
+            await util.update_all_shared_messages(
                 client.client.bot,
                 shared_messages.ShareType.POLL,
                 collective_id,
@@ -176,7 +176,7 @@ class ForwardReplyMessage(BaseMessage):
                 new_message.chat_id,
                 new_message.message_id
             )
-            util.update_all_shared_messages(
+            await util.update_all_shared_messages(
                 client.client.bot,
                 shared_messages.ShareType.REFUND,
                 collective_id,
@@ -184,7 +184,7 @@ class ForwardReplyMessage(BaseMessage):
                 keyboard=refund.get_keyboard(collective),
                 job_queue=client.client.job_queue
             )
-        msg.reply_to_message.edit_text(
+        await msg.reply_to_message.edit_text(
             f"This {collective_type} is forwarded to {core_user.name} ...",
             reply_markup=None
         )

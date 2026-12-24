@@ -37,16 +37,16 @@ class UsernameCommand(BaseCommand):
         try:
             user = await self.client.get_core_user(update.effective_message.from_user)
         except err.MateBotException:
-            update.effective_message.reply_text("You need to register before using the bot. Use /start to do so.")
+            await update.effective_message.reply_text("You need to register before using the bot. Use /start to do so.")
             return
 
         if args.username is None:
-            update.effective_message.reply_text(f"Your global username is: '{user.name}'")
+            await update.effective_message.reply_text(f"Your global username is: '{user.name}'")
 
         else:
             try:
                 user = await self.client.set_username(args.username, user.id)
             except MateBotSDKException as exc:
-                update.effective_message.reply_text(exc.message)
+                await update.effective_message.reply_text(exc.message)
             else:
-                update.effective_message.reply_text(f"Your global username has been updated to {user.name!r}!")
+                await update.effective_message.reply_text(f"Your global username has been updated to {user.name!r}!")

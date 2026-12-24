@@ -66,11 +66,14 @@
             }
         },
         "loggers": {
-            "telegram.bot": {
+            "telegram": {
                 "level": "INFO"
             },
-            "urllib3": {
-                "level": "INFO"
+            "httpx": {
+                "level": "WARNING"
+            },
+            "httpcore": {
+                "level": "WARNING"
             },
             "sqlalchemy.engine.Engine": {
                 "level": "WARNING"

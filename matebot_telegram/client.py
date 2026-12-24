@@ -2,7 +2,6 @@
 MateBot SDK client to be used across the project
 """
 
-import asyncio
 import logging
 from typing import Optional, Tuple, Union
 
@@ -11,7 +10,7 @@ import telegram.ext
 from matebot_sdk.sdk import AsyncSDK
 from matebot_sdk.schemas import User as _User
 
-from . import config, err, util, persistence, shared_messages as _shared_messages
+from . import config, err, persistence, shared_messages as _shared_messages
 
 
 logger = logging.getLogger("client")
@@ -22,11 +21,10 @@ class AsyncMateBotSDKForTelegram(AsyncSDK):
     job_queue: telegram.ext.JobQueue
     shared_messages: _shared_messages.SharedMessageHandler
 
-    def __init__(self, dispatcher: telegram.ext.Dispatcher, *args, **kwargs):
+    def __init__(self, application: telegram.ext.Application, *args, **kwargs):
         super(AsyncMateBotSDKForTelegram, self).__init__(*args, **kwargs)
-        self._dispatcher = dispatcher
-        self.bot = dispatcher.bot
-        self.job_queue = dispatcher.job_queue
+        self.bot = application.bot
+        self.job_queue = application.job_queue
         self.shared_messages = _shared_messages.SharedMessageHandler()
 
     @staticmethod
@@ -188,18 +186,18 @@ class AsyncMateBotSDKForTelegram(AsyncSDK):
 client: AsyncMateBotSDKForTelegram  # must be available at runtime; use the setup function below at early program stage
 
 
-def setup(updater: telegram.ext.Updater, configuration: config.Configuration) -> AsyncMateBotSDKForTelegram:
+async def setup(
+        application: telegram.ext.Application,
+        configuration: config.Configuration
+) -> AsyncMateBotSDKForTelegram:
     logger.debug("Setting up SDK client...")
     persistence.init(configuration.database_url, echo=configuration.database_debug)
-    if util.event_loop is None:
-        logger.error("Event loop uninitialized! Refusing to setup SDK client!")
-        raise RuntimeError("Uninitialized event loop")
 
     callback = None
     if configuration.callback.enabled:
         callback = (configuration.callback.public_url, configuration.callback.shared_secret)
     sdk = AsyncMateBotSDKForTelegram(
-        updater.dispatcher,
+        application,
         base_url=configuration.server,
         app_name=configuration.application,
         password=configuration.password,
@@ -209,6 +207,6 @@ def setup(updater: telegram.ext.Updater, configuration: config.Configuration) ->
         user_agent=configuration.user_agent or None
     )
 
-    asyncio.run_coroutine_threadsafe(sdk.setup(), loop=util.event_loop).result()
+    await sdk.setup()
     logger.debug("Completed SDK setup")
     return sdk

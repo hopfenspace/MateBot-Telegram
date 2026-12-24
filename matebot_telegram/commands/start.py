@@ -4,7 +4,7 @@ MateBot command executor classes for /start
 
 import telegram.ext
 
-from .. import err, persistence
+from .. import err, persistence, util
 from ..base import BaseCommand, BaseCallbackQuery
 from ..parsing.util import Namespace
 
@@ -38,20 +38,20 @@ class StartCommand(BaseCommand):
             return
 
         if update.message.chat.type != telegram.Chat.PRIVATE:
-            update.message.reply_text("This command should be executed in private chat.")
+            await update.message.reply_text("This command should be executed in private chat.")
             return
 
         try:
             await self.client.get_core_user(sender)
-            update.message.reply_text("You are already registered. Using this command twice has no means.")
+            await update.message.reply_text("You are already registered. Using this command twice has no means.")
             return
         except err.UniqueUserNotFound:
             pass
         except err.MateBotException as exc:
-            update.message.reply_text(str(exc))
+            await update.message.reply_text(str(exc))
             return
 
-        update.message.reply_text(
+        await update.message.reply_text(
             "It looks like you are a new user. Did you already use the MateBot in some other application?",
             reply_markup=telegram.InlineKeyboardMarkup([[
                 telegram.InlineKeyboardButton("YES", callback_data=f"start init {sender.id} existing"),
@@ -99,7 +99,7 @@ class StartCallbackQuery(BaseCallbackQuery):
                     telegram.InlineKeyboardButton(f"USE '{name}'", callback_data=f"start register {sender} {name}")
                 ]
 
-            update.callback_query.message.edit_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 "Do you want to use your current username across all MateBot applications? You can "
                 "alternatively sign up with a custom username, which will be used across all MateBot apps.",
                 reply_markup=telegram.InlineKeyboardMarkup(
@@ -110,7 +110,7 @@ class StartCallbackQuery(BaseCallbackQuery):
 
         elif selection == "existing":
             no_app = telegram.InlineKeyboardButton("None of them", callback_data=f"start select-app {sender} -1")
-            update.callback_query.message.edit_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 "Which other application have you used before?",
                 reply_markup=telegram.InlineKeyboardMarkup([[telegram.InlineKeyboardButton(
                     app.name,
@@ -133,13 +133,15 @@ class StartCallbackQuery(BaseCallbackQuery):
 
         username = " ".join(selection)
         if await self.client.get_users(name=username):
-            update.callback_query.answer(f"Sorry, the username '{username}' is not available.", show_alert=True)
+            await update.callback_query.answer(f"Sorry, the username '{username}' is not available.", show_alert=True)
             self.data = f"set-name {sender}"
             return await self.set_name(update)
 
         user = await self.client.sign_up_new_user(update.callback_query.from_user, username)
         self.logger.info(f"Added new app user: {user.name} / {user.id} (telegram ID {sender})")
-        update.callback_query.message.edit_text("Your account has been created. Use /help to show available commands.")
+        await util.get_callback_message(update.callback_query).edit_text(
+            "Your account has been created. Use /help to show available commands."
+        )
 
     async def abort(self, update: telegram.Update):
         _, sender = self.data.split(" ")
@@ -153,7 +155,9 @@ class StartCallbackQuery(BaseCallbackQuery):
                 session.delete(record)
                 session.commit()
 
-        update.callback_query.message.edit_text("You have aborted the registration process. Use /start to begin.")
+        await util.get_callback_message(update.callback_query).edit_text(
+            "You have aborted the registration process. Use /start to begin."
+        )
 
     async def connect(self, update: telegram.Update):
         _, sender = self.data.split(" ")
@@ -164,16 +168,20 @@ class StartCallbackQuery(BaseCallbackQuery):
         with self.client.get_new_session() as session:
             registration: persistence.RegistrationProcess = session.query(persistence.RegistrationProcess).get(sender)
             if registration is None:
-                update.callback_query.message.edit_text("This feature can't be used, use /start to begin registration.")
+                await util.get_callback_message(update.callback_query).edit_text(
+                    "This feature can't be used, use /start to begin registration."
+                )
                 return
             if (registration.application_id and registration.application_id == -1) or registration.core_user_id is None:
-                update.callback_query.message.edit_text("Connecting with no selected user account is not supported.")
+                await util.get_callback_message(update.callback_query).edit_text(
+                    "Connecting with no selected user account is not supported."
+                )
                 return
             user_id = registration.core_user_id
 
         user = await self.client.sign_up_as_alias(update.callback_query.from_user, user_id)
         self.logger.info(f"Added new alias for user: {user.name} / {user.id} (telegram ID {sender})")
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             "Your account has been connected. Use /help to show available commands.\n\n"
             "Note that you can't use the application at the moment, because this application alias "
             "must be confirmed by the other application. Login into the other app and use the "
@@ -195,7 +203,7 @@ class StartCallbackQuery(BaseCallbackQuery):
             session.add(record)
             session.commit()
 
-            update.callback_query.message.edit_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 "Which username to you want to use for your account? Please reply directly to this message."
             )
 
@@ -223,7 +231,7 @@ class StartCallbackQuery(BaseCallbackQuery):
             session.add(record)
             session.commit()
 
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             "What's the username you have used across the MateBot instances? "
             "It's required to connect your new account with the existing one. "
             "Please reply to this message directly."

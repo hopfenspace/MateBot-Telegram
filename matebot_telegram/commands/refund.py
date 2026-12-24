@@ -105,17 +105,19 @@ class RefundCommand(BaseCommand):
 
         active_refunds = await self.client.get_refunds(active=True, creator_id=sender.id)
         if not active_refunds:
-            update.effective_message.reply_text(f"You don't have a {type(self).COMMAND_NAME} request in progress.")
+            await update.effective_message.reply_text(
+                f"You don't have a {type(self).COMMAND_NAME} request in progress."
+            )
             return
 
         if len(active_refunds) > 1:
-            update.effective_message.reply_text(
+            await update.effective_message.reply_text(
                 f"You have more than one active {type(self).COMMAND_NAME} request. "
                 f"The command will affect the most recent active {type(self).COMMAND_NAME} request."
             )
 
         if args.subcommand == "show":
-            _common.show_updated_group_operation(
+            await _common.show_updated_group_operation(
                 self.client,
                 update.effective_message,
                 await get_text(None, active_refunds[-1]),
@@ -130,8 +132,8 @@ class RefundCommand(BaseCommand):
             text = await get_text(None, aborted_refund)
             keyboard = get_keyboard(aborted_refund)
 
-            util.update_all_shared_messages(
-                update.effective_message.bot,
+            await util.update_all_shared_messages(
+                update.get_bot(),
                 shared_messages.ShareType.REFUND,
                 aborted_refund.id,
                 text,
@@ -167,12 +169,14 @@ class RefundCallbackQuery(BaseCallbackQuery):
 
         user = await self.client.get_core_user(update.callback_query.from_user)
         response = await get_client_func(refund_id, user)
-        update.callback_query.answer(f"You successfully voted {('against', 'for')[response.vote.vote]} the request.")
+        await update.callback_query.answer(
+            f"You successfully voted {('against', 'for')[response.vote.vote]} the request."
+        )
 
         text = await get_text(None, response.refund)
         keyboard = get_keyboard(response.refund)
-        util.update_all_shared_messages(
-            update.callback_query.bot,
+        await util.update_all_shared_messages(
+            update.get_bot(),
             shared_messages.ShareType.REFUND,
             refund_id,
             text,
@@ -212,13 +216,13 @@ class RefundCallbackQuery(BaseCallbackQuery):
         try:
             refund = await self.client.abort_refund(refund_id, issuer)
         except exceptions.APIException as exc:
-            update.callback_query.answer(exc.message, show_alert=True)
+            await update.callback_query.answer(exc.message, show_alert=True)
             return
 
         text = await get_text(None, refund)
         keyboard = get_keyboard(refund)
-        util.update_all_shared_messages(
-            update.callback_query.bot,
+        await util.update_all_shared_messages(
+            update.get_bot(),
             shared_messages.ShareType.REFUND,
             refund.id,
             text,
@@ -227,14 +231,14 @@ class RefundCallbackQuery(BaseCallbackQuery):
             delete_shared_messages=True,
             job_queue=self.client.job_queue
         )
-        update.callback_query.answer()
+        await update.callback_query.answer()
 
 
 @dispatcher.register_for(schemas.EventType.REFUND_CREATED)
 async def _handle_refund_created(event: schemas.Event):
     refund_id = int(event.data["id"])
     refund = (await client.client.get_refunds(id=refund_id))[0]
-    util.send_auto_share_messages(
+    await util.send_auto_share_messages(
         client.client.bot,
         shared_messages.ShareType.REFUND,
         refund_id,
@@ -248,7 +252,7 @@ async def _handle_refund_created(event: schemas.Event):
 async def _handle_refund_updated(event: schemas.Event):
     refund_id = int(event.data["id"])
     refund = (await client.client.get_refunds(id=refund_id))[0]
-    util.update_all_shared_messages(
+    await util.update_all_shared_messages(
         client.client.bot,
         shared_messages.ShareType.REFUND,
         refund_id,
@@ -262,7 +266,7 @@ async def _handle_refund_updated(event: schemas.Event):
 async def _handle_refund_closed(event: schemas.Event):
     refund_id = int(event.data["id"])
     refund = (await client.client.get_refunds(id=refund_id))[0]
-    util.update_all_shared_messages(
+    await util.update_all_shared_messages(
         client.client.bot,
         shared_messages.ShareType.REFUND,
         refund_id,

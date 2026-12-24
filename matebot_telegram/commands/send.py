@@ -54,7 +54,9 @@ class SendCommand(BaseCommand):
 
         issuer = await self.client.get_core_user(update.effective_message.from_user)
         if issuer.privilege < issuer.privilege.VOUCHED:
-            update.effective_message.reply_text("You are not permitted to use this feature. See /help for details.")
+            await update.effective_message.reply_text(
+                "You are not permitted to use this feature. See /help for details."
+            )
             return
 
         def e(variant: str) -> str:
@@ -65,7 +67,7 @@ class SendCommand(BaseCommand):
             telegram.InlineKeyboardButton("CONFIRM", callback_data=e("confirm")),
             telegram.InlineKeyboardButton("ABORT", callback_data=e("abort"))
         ]])
-        util.safe_call(
+        await util.safe_call(
             lambda: update.effective_message.reply_markdown(
                 f"Do you want to send {formatted_amount} to {args.receiver.name}?\nDescription: `{reason}`",
                 reply_markup=keyboard
@@ -107,14 +109,14 @@ class SendCallbackQuery(BaseCallbackQuery):
         receiver = await self.client.get_user(int(receiver_id))
 
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer(f"Only the creator of this transaction can confirm it!")
+            await update.callback_query.answer(f"Only the creator of this transaction can confirm it!")
             return
 
         reason = None
-        for entity in update.callback_query.message.parse_entities():
+        for entity in util.get_callback_message(update.callback_query).parse_entities():
             if entity.type == telegram.MessageEntity.CODE:
                 if reason is None:
-                    reason = update.callback_query.message.parse_entity(entity)
+                    reason = util.get_callback_message(update.callback_query).parse_entity(entity)
                 else:
                     raise RuntimeError("Multiple reason definitions")
 
@@ -124,13 +126,13 @@ class SendCallbackQuery(BaseCallbackQuery):
 
         try:
             transaction = await self.client.create_transaction(sender, receiver, amount, reason)
-            update.callback_query.message.edit_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 f"Okay, you sent {self.client.format_balance(transaction.amount)} to {receiver.name}!",
                 reply_markup=telegram.InlineKeyboardMarkup([])
             )
         except APIException as exc:
             self.logger.warning(f"{type(exc).__name__}: {exc.message} ({exc.status}, {exc.details})")
-            update.callback_query.edit_message_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 f"Your request has been rejected. No money has been transferred:\n{exc.message}"
             )
 
@@ -148,10 +150,10 @@ class SendCallbackQuery(BaseCallbackQuery):
         original_sender = int(original_sender)
 
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer(f"Only the creator of this transaction can abort it!")
+            await update.callback_query.answer(f"Only the creator of this transaction can abort it!")
             return
 
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             "You aborted the operation. No money has been sent.",
             reply_markup=telegram.InlineKeyboardMarkup([])
         )

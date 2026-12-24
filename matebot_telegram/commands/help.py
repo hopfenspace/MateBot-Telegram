@@ -47,14 +47,14 @@ class HelpCommand(BaseCommand):
                 user = await self.client.get_core_user(update.effective_message.from_user)
             except (err.MateBotException, exceptions.APIConnectionException):
                 msg = await self.get_help_usage(self.usage, None)
-                util.safe_call(
+                await util.safe_call(
                     lambda: update.effective_message.reply_markdown(msg),
                     lambda: update.effective_message.reply_text(msg)
                 )
                 raise
             msg = await self.get_help_usage(self.usage, user)
 
-        util.safe_call(
+        await util.safe_call(
             lambda: update.effective_message.reply_markdown(msg),
             lambda: update.effective_message.reply_text(msg)
         )
@@ -147,7 +147,7 @@ class HelpInlineQuery(BaseInlineQuery):
             return
 
         text = HelpCommand.get_help_for_command(BaseCommand.AVAILABLE_COMMANDS[command])
-        return self.get_result(f"Help on /{command}", text, parse_mode=telegram.ParseMode.MARKDOWN)
+        return self.get_result(f"Help on /{command}", text, parse_mode=telegram.constants.ParseMode.MARKDOWN)
 
     def get_help(self) -> telegram.InlineQueryResult:
         """
@@ -166,10 +166,10 @@ class HelpInlineQuery(BaseInlineQuery):
             "is supported. You may have a look at those two commands in order to know "
             "how you might be able to use the inline feature of this bot.\n"
             "You could try out the inline feature with some of the supported commands!",
-            parse_mode=telegram.ParseMode.MARKDOWN
+            parse_mode=telegram.constants.ParseMode.MARKDOWN
         )
 
-    def run(self, query: telegram.InlineQuery) -> None:
+    async def run(self, query: telegram.InlineQuery) -> None:
         """
         Answer the inline query by providing the result of :meth:`get_help`
 
@@ -180,9 +180,9 @@ class HelpInlineQuery(BaseInlineQuery):
 
         first_word = query.query.split(" ")[0]
         if first_word.lower() in BaseCommand.AVAILABLE_COMMANDS:
-            query.answer([self.get_command_help(first_word.lower())])
+            await query.answer([self.get_command_help(first_word.lower())])
         else:
-            query.answer([self.get_help()] + [
+            await query.answer([self.get_help()] + [
                 self.get_command_help(c.lower())
                 for c in BaseCommand.AVAILABLE_COMMANDS
                 if c.lower().startswith(first_word)

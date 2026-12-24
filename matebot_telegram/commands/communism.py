@@ -123,11 +123,11 @@ class CommunismCommand(BaseCommand):
 
         active_communisms = await self.client.get_communisms(active=True, creator_id=user.id)
         if not active_communisms:
-            update.effective_message.reply_text("You don't have a communism in progress.")
+            await update.effective_message.reply_text("You don't have a communism in progress.")
             return
 
         if args.subcommand == "show":
-            _common.show_updated_group_operation(
+            await _common.show_updated_group_operation(
                 self.client,
                 update.effective_message,
                 await get_text(self.client, active_communisms[-1]),
@@ -142,8 +142,8 @@ class CommunismCommand(BaseCommand):
             text = await get_text(self.client, aborted_communism)
             keyboard = get_keyboard(aborted_communism)
 
-            util.update_all_shared_messages(
-                update.effective_message.bot,
+            await util.update_all_shared_messages(
+                update.get_bot(),
                 shared_messages.ShareType.COMMUNISM,
                 aborted_communism.id,
                 text,
@@ -152,7 +152,7 @@ class CommunismCommand(BaseCommand):
                 delete_shared_messages=True,
                 job_queue=self.client.job_queue
             )
-            update.effective_message.reply_text(
+            await update.effective_message.reply_text(
                 f"You have aborted your most recent communism of "
                 f"{self.client.format_balance(aborted_communism.amount)}!"
             )
@@ -191,14 +191,14 @@ class CommunismCallbackQuery(BaseCallbackQuery):
         sender = await self.client.get_core_user(update.callback_query.from_user)
         communism = await function(communism_id, sender, **kwargs)
 
-        util.update_all_shared_messages(
-            update.callback_query.bot,
+        await util.update_all_shared_messages(
+            update.get_bot(),
             shared_messages.ShareType.COMMUNISM,
             communism.id,
             await get_text(self.client, communism),
             self.logger,
             get_keyboard(communism),
-            telegram.ParseMode.MARKDOWN,
+            telegram.constants.ParseMode.MARKDOWN,
             delete_shared_messages=delete,
             job_queue=self.client.job_queue
         )
@@ -211,7 +211,7 @@ class CommunismCallbackQuery(BaseCallbackQuery):
         """
 
         await self._handle_update(update, self.client.increase_communism_participation, count=1)
-        update.callback_query.answer("You have joined the communism.")
+        await update.callback_query.answer("You have joined the communism.")
 
     async def leave(self, update: telegram.Update) -> None:
         """
@@ -221,7 +221,7 @@ class CommunismCallbackQuery(BaseCallbackQuery):
         """
 
         await self._handle_update(update, self.client.decrease_communism_participation, count=1)
-        update.callback_query.answer("You have left the communism.")
+        await update.callback_query.answer("You have left the communism.")
 
     async def close(self, update: telegram.Update) -> None:
         """
@@ -231,7 +231,7 @@ class CommunismCallbackQuery(BaseCallbackQuery):
         """
 
         await self._handle_update(update, self.client.close_communism, delete=True)
-        update.callback_query.answer("The communism has been closed.")
+        await update.callback_query.answer("The communism has been closed.")
 
     async def abort(self, update: telegram.Update) -> None:
         """
@@ -241,14 +241,14 @@ class CommunismCallbackQuery(BaseCallbackQuery):
         """
 
         await self._handle_update(update, self.client.abort_communism, delete=True)
-        update.callback_query.answer("The communism has been aborted.")
+        await update.callback_query.answer("The communism has been aborted.")
 
 
 @dispatcher.register_for(schemas.EventType.COMMUNISM_CREATED)
 async def _handle_communism_created(event: schemas.Event):
     communism_id = int(event.data["id"])
     communism = (await client.client.get_communisms(id=communism_id))[0]
-    util.send_auto_share_messages(
+    await util.send_auto_share_messages(
         client.client.bot,
         shared_messages.ShareType.COMMUNISM,
         communism_id,
@@ -262,7 +262,7 @@ async def _handle_communism_created(event: schemas.Event):
 async def _handle_communism_updated(event: schemas.Event):
     communism_id = int(event.data["id"])
     communism = (await client.client.get_communisms(id=communism_id))[0]
-    util.update_all_shared_messages(
+    await util.update_all_shared_messages(
         client.client.bot,
         shared_messages.ShareType.COMMUNISM,
         communism_id,
@@ -276,7 +276,7 @@ async def _handle_communism_updated(event: schemas.Event):
 async def _handle_communism_closed(event: schemas.Event):
     communism_id = int(event.data["id"])
     communism = (await client.client.get_communisms(id=communism_id))[0]
-    util.update_all_shared_messages(
+    await util.update_all_shared_messages(
         client.client.bot,
         shared_messages.ShareType.COMMUNISM,
         communism_id,

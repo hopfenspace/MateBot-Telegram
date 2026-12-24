@@ -33,13 +33,13 @@ async def new_group_operation(
     try:
         result = await awaitable
     except exceptions.APIException as exc:
-        reply_message.reply_text(exc.message)
+        await reply_message.reply_text(exc.message)
         return
 
     text = await get_text(result)
     keyboard = get_keyboard(result)
 
-    message: telegram.Message = util.safe_call(
+    message: telegram.Message = await util.safe_call(
         lambda: reply_message.reply_markdown(text, reply_markup=keyboard),
         lambda: reply_message.reply_text(text, reply_markup=keyboard),
         use_result=True
@@ -48,7 +48,7 @@ async def new_group_operation(
         logger.error(f"Failed to add shared message for {share_type} {result.id}: {message.to_dict()}")
 
     if send_auto_shared_messages:
-        util.send_auto_share_messages(
+        await util.send_auto_share_messages(
             sdk.bot,
             share_type,
             result.id,
@@ -60,7 +60,7 @@ async def new_group_operation(
         )
 
 
-def show_updated_group_operation(
+async def show_updated_group_operation(
         sdk: client.AsyncMateBotSDKForTelegram,
         msg: telegram.Message,
         text: str,
@@ -75,7 +75,7 @@ def show_updated_group_operation(
     A group operation is currently only a communism or refund. Polls don't support 'show'.
     """
 
-    new_message = util.safe_call(
+    new_message = await util.safe_call(
         lambda: msg.reply_markdown(text, reply_markup=keyboard),
         lambda: msg.reply_text(text, reply_markup=keyboard),
         use_result=True
@@ -86,8 +86,8 @@ def show_updated_group_operation(
             continue
 
         try:
-            edited_message: telegram.Message = util.safe_call(
-                lambda: msg.bot.edit_message_text(
+            edited_message: telegram.Message = await util.safe_call(
+                lambda: msg.get_bot().edit_message_text(
                     "\n\n".join(
                         text.split("\n\n")[:-1]
                         + ["_This message has been invalidated. Use the updated "
@@ -95,9 +95,9 @@ def show_updated_group_operation(
                     ),
                     message.chat_id,
                     message.message_id,
-                    parse_mode=telegram.ParseMode.MARKDOWN
+                    parse_mode=telegram.constants.ParseMode.MARKDOWN
                 ),
-                lambda: msg.bot.edit_message_text(
+                lambda: msg.get_bot().edit_message_text(
                     "\n\n".join(
                         text.split("\n\n")[:-1]
                         + ["_This message has been invalidated. Use the updated "

@@ -39,7 +39,8 @@ class Action(Representable):
     :type default: Any
 
     :param type: A callable that accepts a single string argument,
-                 and returns the converted value. See :ref:`mate_bot.parsing.types` for examples.
+                 and returns the converted value (or an awaitable of it).
+                 See :ref:`mate_bot.parsing.types` for examples.
     :type type: Callable
 
     :param choices: A tuple of values that should be allowed.

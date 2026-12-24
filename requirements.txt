@@ -1,7 +1,5 @@
-greenlet~=3.0
 httpx~=0.28
-pydantic~=1.10
-python-telegram-bot~=13.14
-requests~=2.32
-SQLAlchemy~=1.4
-tornado~=6.1
+pydantic~=1.10,>=1.10.25
+python-telegram-bot[job-queue]~=22.8
+SQLAlchemy~=1.4,>=1.4.54
+tornado~=6.5

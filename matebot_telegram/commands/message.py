@@ -39,7 +39,7 @@ class CatchallReplyMessage(BaseMessage):
                 apps = await self.client.get_applications(id=app)
                 if len(apps) != 1:
                     self.logger.warning(f"App {app} doesn't exist while connecting new user account")
-                    msg.reply_text(
+                    await msg.reply_text(
                         "This application doesn't exist anymore. Please abort and try again.",
                         reply_markup=telegram.InlineKeyboardMarkup([[
                             telegram.InlineKeyboardButton("ABORT SIGN-UP", callback_data=f"start abort {sender}")
@@ -53,7 +53,7 @@ class CatchallReplyMessage(BaseMessage):
                     try:
                         user = await self.client.get_user(alias)
                     except MateBotSDKException:
-                        msg.reply_text(
+                        await msg.reply_text(
                             f"No user known as '{alias}' and no alias '{alias}' for application "
                             f"{app_name!r} has been found. Please ensure that you "
                             f"spelled it correctly and try again by replying to this message.",
@@ -67,7 +67,7 @@ class CatchallReplyMessage(BaseMessage):
                 session.add(record)
                 session.commit()
 
-                msg.reply_text(
+                await msg.reply_text(
                     f"An existing user '{user.name}' has been found. Do you want to continue connecting your accounts?",
                     reply_markup=telegram.InlineKeyboardMarkup([[
                         telegram.InlineKeyboardButton("YES", callback_data=f"start connect {sender}"),
@@ -80,7 +80,7 @@ class CatchallReplyMessage(BaseMessage):
                 # Expecting the new username as the content of the message
                 username = msg.text
                 if await self.client.get_users(name=username):
-                    msg.reply_text(
+                    await msg.reply_text(
                         f"Sorry, the username '{username}' is not available. "
                         "Please choose another name by replying.",
                         reply_markup=telegram.InlineKeyboardMarkup([[
@@ -88,7 +88,7 @@ class CatchallReplyMessage(BaseMessage):
                         ]])
                     )
                 else:
-                    msg.reply_text(
+                    await msg.reply_text(
                         f"Great! So, your username will be '{username}', right?",
                         reply_markup=telegram.InlineKeyboardMarkup([[
                             telegram.InlineKeyboardButton("YES", callback_data=f"start register {sender} {username}"),
@@ -98,7 +98,9 @@ class CatchallReplyMessage(BaseMessage):
                 return
 
             else:
-                msg.reply_text("There's something odd, something that should not happen. Please file a bug report.")
+                await msg.reply_text(
+                    "There's something odd, something that should not happen. Please file a bug report."
+                )
                 self.logger.debug(f"Record: {record.__dict__}")
                 self.logger.warning(f"Invalid registration setup for user {sender}")
                 raise RuntimeError("Registration record is in a bad state")

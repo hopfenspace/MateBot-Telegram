@@ -30,10 +30,10 @@ async def _handle_user_softly_deleted(event: schemas.Event):
         "All data related to your user account has been deleted, too. If you want to "
         "use the bot in the future, you need to use /start to create a new user account."
     )
-    client.client.bot.send_message(text, telegram_id, disable_notification=False)
+    await client.client.bot.send_message(text, telegram_id, disable_notification=False)
 
     for msg in popped_messages:
-        client.client.bot.edit_message_text(
+        await client.client.bot.edit_message_text(
             "Your user account has been deleted. Access to this message has been blocked.",
             msg.chat_id,
             msg.message_id

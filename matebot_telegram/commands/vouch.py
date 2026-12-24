@@ -60,45 +60,49 @@ class VouchCommand(BaseCommand):
         if args.command is None:
             if args.user is not None:
                 if sender.privilege < schemas.PrivilegeLevel.INTERNAL:
-                    update.effective_message.reply_text("You are not permitted to use this feature.")
+                    await update.effective_message.reply_text("You are not permitted to use this feature.")
                 elif args.user.external:
                     if args.user.voucher_id:
                         voucher = await self.client.get_user(args.user.voucher_id)
-                        update.effective_message.reply_text(f"Currently, {voucher.name} vouches for {args.user.name}.")
+                        await update.effective_message.reply_text(
+                            f"Currently, {voucher.name} vouches for {args.user.name}."
+                        )
                     else:
-                        update.effective_message.reply_text(f"Nobody vouches for {args.user.name} at the moment.")
+                        await update.effective_message.reply_text(f"Nobody vouches for {args.user.name} at the moment.")
                 else:
                     debtors = await self.client.get_users(voucher_id=args.user.id)
                     if not debtors:
-                        update.effective_message.reply_text(f"{args.user.name} vouches for nobody at the moment.")
+                        await update.effective_message.reply_text(f"{args.user.name} vouches for nobody at the moment.")
                     else:
-                        update.effective_message.reply_text(f"{args.user.name} vouches for {len(debtors)} other users.")
+                        await update.effective_message.reply_text(
+                            f"{args.user.name} vouches for {len(debtors)} other users."
+                        )
                 return
             if sender.voucher_id is not None:
                 assert sender.external
                 voucher = await self.client.get_user(sender.voucher_id)
-                update.effective_message.reply_text(
+                await update.effective_message.reply_text(
                     "You're an external user, but you are allowed to interact "
                     f"with the bot, since {voucher.name} vouches for you."
                 )
             elif sender.external:
-                update.effective_message.reply_text("You need a voucher to use this and some other bot features.")
+                await update.effective_message.reply_text("You need a voucher to use this and some other bot features.")
             else:
                 debtors = await self.client.get_users(voucher_id=sender.id)
                 if not debtors:
-                    update.effective_message.reply_markdown(
+                    await update.effective_message.reply_markdown(
                         "You currently don't vouch for anybody. Use the subcommand `add` or `start` to vouch "
                         "for another user. See the help page of the vouch command for more information."
                     )
                 else:
-                    update.effective_message.reply_text(
+                    await update.effective_message.reply_text(
                         "You currently vouch for the following users:\n"
                         + "\n".join(f"- {u.name} (ID {u.id}): {self.client.format_balance(u.balance)}" for u in debtors)
                         + "\nUse the subcommands to manage your debtors. See the help page for details."
                     )
             return
 
-        def reply(text: str) -> None:
+        async def reply(text: str) -> None:
             keyboard = telegram.InlineKeyboardMarkup([
                 [
                     telegram.InlineKeyboardButton(
@@ -111,16 +115,16 @@ class VouchCommand(BaseCommand):
                     )
                 ]
             ])
-            util.safe_call(
+            await util.safe_call(
                 lambda: update.effective_message.reply_markdown(text, reply_markup=keyboard),
                 lambda: update.effective_message.reply_text(text, reply_markup=keyboard)
             )
 
         if update.effective_message.chat.type != telegram.Chat.PRIVATE:
-            update.effective_message.reply_text("This command should be executed in private chat.")
+            await update.effective_message.reply_text("This command should be executed in private chat.")
 
         elif not args.user.external:
-            update.effective_message.reply_text(
+            await update.effective_message.reply_text(
                 f"This user is not external. Therefore, you can't vouch for {args.user.name}."
             )
 
@@ -128,13 +132,13 @@ class VouchCommand(BaseCommand):
             if args.user.voucher_id == sender.id:
                 msg = f"You already vouch for {args.user.name}. If you " \
                     "want to stop this, use the command `/vouch stop <username>`."
-                util.safe_call(
-                    lambda: update.effective_message.reply_text(msg, parse_mode=telegram.ParseMode.MARKDOWN),
+                await util.safe_call(
+                    lambda: update.effective_message.reply_text(msg, parse_mode=telegram.constants.ParseMode.MARKDOWN),
                     lambda: update.effective_message.reply_text(msg)
                 )
 
             else:
-                reply(
+                await reply(
                     f"*Do you really want to vouch for {args.user.name}?*\n\n"
                     "This will have some consequences:\n"
                     "- The external user will become able to perform operations that change "
@@ -148,14 +152,14 @@ class VouchCommand(BaseCommand):
 
         elif args.command in ("remove", "stop"):
             if args.user.voucher_id is None:
-                update.effective_message.reply_text(
+                await update.effective_message.reply_text(
                     "No one is vouching for this user yet. Therefore, you "
                     f"can't remove {args.user.name} from your list of debtors."
                 )
 
             else:
                 checkout = self.client.format_balance(abs(args.user.balance))
-                reply(
+                await reply(
                     f"*Do you really want to stop vouching for {args.user.name}?*\n\n"
                     "This will have some consequences:\n"
                     f"- {args.user.name} won't be able to perform commands that would change "
@@ -187,31 +191,37 @@ class VouchCallbackQuery(BaseCallbackQuery):
         try:
             response = await self.client.vouch_for(debtor, sender, sender)
         except exceptions.MateBotSDKException as exc:
-            update.callback_query.message.edit_text(exc.message, reply_markup=telegram.InlineKeyboardMarkup([]))
+            await util.get_callback_message(update.callback_query).edit_text(
+                exc.message,
+                reply_markup=telegram.InlineKeyboardMarkup([])
+            )
             raise
 
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             f"You now vouch for {response.debtor.name} (user ID {response.debtor.id}).",
             reply_markup=telegram.InlineKeyboardMarkup([])
         )
-        update.callback_query.answer(f"You now vouch for {debtor.name}.", show_alert=True)
+        await update.callback_query.answer(f"You now vouch for {debtor.name}.", show_alert=True)
 
     async def _remove(self, update: telegram.Update, debtor: schemas.User, sender: schemas.User):
         try:
             response = await self.client.vouch_stop(debtor, sender)
         except exceptions.MateBotSDKException as exc:
-            update.callback_query.message.edit_text(exc.message, reply_markup=telegram.InlineKeyboardMarkup([]))
+            await util.get_callback_message(update.callback_query).edit_text(
+                exc.message,
+                reply_markup=telegram.InlineKeyboardMarkup([])
+            )
             raise
 
         ext = f"No transaction was required, since {debtor.name} already had a balance of 0."
         if response.transaction is not None:
             ext = f"A transaction of {self.client.format_balance(response.transaction.amount)} has been made."
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             f"You don't vouch for {debtor.name} anymore. Therefore, the "
             f"privileges of {debtor.name} to use this bot have been limited.\n{ext}",
             reply_markup=telegram.InlineKeyboardMarkup([])
         )
-        update.callback_query.answer(f"You don't vouch for {debtor.name} anymore.", show_alert=True)
+        await update.callback_query.answer(f"You don't vouch for {debtor.name} anymore.", show_alert=True)
 
     async def _handle_vouching(
             self,
@@ -225,11 +235,11 @@ class VouchCallbackQuery(BaseCallbackQuery):
         sender = await self.client.get_core_user(update.callback_query.from_user)
 
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer("Only the creator of this request can answer it!")
+            await update.callback_query.answer("Only the creator of this request can answer it!")
             return
 
         if option == "deny":
-            update.callback_query.message.edit_text(
+            await util.get_callback_message(update.callback_query).edit_text(
                 "You aborted the request.",
                 reply_markup=telegram.InlineKeyboardMarkup([])
             )
@@ -279,7 +289,7 @@ async def _handle_voucher_updated(event: schemas.Event):
 
     if debtor_telegram is not None:
         if voucher_id is None:
-            util.safe_call(
+            await util.safe_call(
                 lambda: client.client.bot.send_message(
                     debtor_telegram[0],
                     "Your voucher has been changed. You don't have any active voucher anymore. "
@@ -288,7 +298,7 @@ async def _handle_voucher_updated(event: schemas.Event):
                 lambda: None
             )
         elif voucher is not None:
-            util.safe_call(
+            await util.safe_call(
                 lambda: client.client.bot.send_message(
                     debtor_telegram[0],
                     f"Good news! You have a new voucher user: {voucher.name}{voucher_alias} now "

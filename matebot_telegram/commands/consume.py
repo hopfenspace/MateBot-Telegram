@@ -2,14 +2,13 @@
 MateBot command executor classes for /consume
 """
 
-import asyncio
 from typing import List
 
 import telegram.ext
 
 from matebot_sdk import exceptions, schemas
 
-from .. import client, err, util
+from .. import client, err
 from ..base import BaseCommand, BaseMessage
 from ..parsing.types import natural as natural_type, extended_consumable_type
 from ..parsing.util import Namespace
@@ -48,11 +47,11 @@ class ConsumeCommand(BaseCommand):
 
         if isinstance(consumable, str) and consumable == "?":
             msg = await self.get_consumable_help()
-            update.effective_message.reply_text(msg)
+            await update.effective_message.reply_text(msg)
 
         elif isinstance(consumable, schemas.Consumable):
             consumption = await self.client.create_consumption(consumable, amount, sender)
-            update.effective_message.reply_text(
+            await update.effective_message.reply_text(
                 f"Enjoy your{('', f' {amount}')[amount != 1]} {consumable.name}{('', 's')[amount != 1]}! "
                 f"You paid {self.client.format_balance(consumption.amount)} to the community."
             )
@@ -87,39 +86,38 @@ class ConsumeMessage(BaseMessage):
 
         consumables = await self.client.get_consumables(name=possible_consumable)
         if len(consumables) != 1:
-            msg.reply_text("Unknown command. See /help for details.")
+            await msg.reply_text("Unknown command. See /help for details.")
             return
 
         try:
             amount = int(possible_amount)
         except ValueError:
-            msg.reply_text("The specified amount doesn't look like it's a valid integer.")
+            await msg.reply_text("The specified amount doesn't look like it's a valid integer.")
             return
         if amount <= 0:
-            msg.reply_text("The number of consumed goods must be positive.")
+            await msg.reply_text("The number of consumed goods must be positive.")
             return
 
         try:
             issuer = await self.client.get_core_user(msg.from_user)
             _ = await self.client.create_consumption(consumables[0], amount, issuer)
         except exceptions.MateBotSDKException as exc:
-            msg.reply_text(exc.message)
+            await msg.reply_text(exc.message)
         except err.MateBotException as exc:
-            msg.reply_text(str(exc))
+            await msg.reply_text(str(exc))
         else:
-            msg.reply_text(
+            await msg.reply_text(
                 f"Enjoy your{('', f' {amount}')[amount != 1]} {consumables[0].name}{('', 's')[amount != 1]}! "
                 f"{consumables[0].emoji * amount}"
             )
 
 
-def get_consumable_commands() -> List[telegram.BotCommand]:
+async def get_consumable_commands() -> List[telegram.BotCommand]:
     """
     Return a list of bot commands for the individual consumables
     """
 
-    coroutine = client.client.get_consumables()
-    consumables = asyncio.run_coroutine_threadsafe(coroutine, loop=util.event_loop).result()
+    consumables = await client.client.get_consumables()
     return [
         telegram.BotCommand(c.name, f"{c.description} ({client.client.format_balance(c.price)})")
         for c in consumables

@@ -40,8 +40,8 @@ class BaseCommand(_CommonBase):
                 super().__init__("example", "Example command")
                 self.parser.add_argument("number", type=int)
 
-            def run(self, args: argparse.Namespace, update: telegram.Update) -> None:
-                update.effective_message.reply_text(
+            async def run(self, args: Namespace, update: telegram.Update) -> None:
+                await update.effective_message.reply_text(
                     " ".join(["Example!"] * max(1, args.number))
                 )
 
@@ -103,31 +103,33 @@ class BaseCommand(_CommonBase):
 
         raise NotImplementedError("Overwrite the BaseCommand.run() method in a subclass")
 
-    def _run(self, values: Tuple[Namespace, telegram.Update, telegram.ext.CallbackContext]):
+    async def _run(self, values: Tuple[Namespace, telegram.Update, telegram.ext.CallbackContext]):
         args, update, context = values
         try:
-            util.execute_func(self.run, self.logger, args, update)
+            await util.execute_func(self.run, self.logger, args, update)
 
         except APIConnectionException as exc:
             self.logger.exception(f"API connectivity problem @ {type(self).__name__} ({exc.exc})")
-            update.effective_message.reply_text("There are temporary networking problems. Please try again later.")
+            await update.effective_message.reply_text(
+                "There are temporary networking problems. Please try again later."
+            )
 
         except APIException as exc:
             self.logger.warning(f"APIException @ {type(self).__name__} ({exc.status}, {exc.details})", exc_info=True)
-            update.effective_message.reply_text(exc.message)
+            await update.effective_message.reply_text(exc.message)
 
         except err.MateBotException as exc:
             msg = str(exc)
             self.logger.debug("Uncaught MateBotException will now be replied to user")
-            util.safe_call(
+            await util.safe_call(
                 lambda: update.effective_message.reply_markdown(msg),
                 lambda: update.effective_message.reply_text(msg),
                 logger=self.logger
             )
 
-    def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
+    async def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
         """
-        Parse arguments of the incoming update and execute the .run() method in a separate thread
+        Parse arguments of the incoming update and execute the .run() method
 
         This method is the callback method used by telegram.CommandHandler.
         Note that this method also catches and handles ParsingErrors.
@@ -142,20 +144,20 @@ class BaseCommand(_CommonBase):
         try:
             self.logger.debug(f"{type(self).__name__} by {update.effective_message.from_user.name}")
 
-            args = self.parser.parse(update.effective_message)
+            args = await self.parser.parse(update.effective_message)
             self.logger.debug(f"Parsed {self.name}'s arguments: {args}")
             self.client.patch_user_db_from_update(update)
 
         except err.MateBotException as exc:
             msg = str(exc)
-            util.safe_call(
+            await util.safe_call(
                 lambda: update.effective_message.reply_markdown(msg),
                 lambda: update.effective_message.reply_text(msg),
                 logger=self.logger
             )
 
         else:
-            self._run((args, update, context))
+            await self._run((args, update, context))
 
 
 class BaseCallbackQuery(_CommonBase):
@@ -214,18 +216,18 @@ class BaseCallbackQuery(_CommonBase):
         self.client: client.AsyncMateBotSDKForTelegram = client.client
         self.config = config.config
 
-    def _run(self, args: Tuple[Callable[[telegram.Update], Optional[Awaitable[None]]], telegram.Update]):
+    async def _run(self, args: Tuple[Callable[[telegram.Update], Optional[Awaitable[None]]], telegram.Update]):
         target, update = args
         try:
-            util.execute_func(target, self.logger, update)
+            await util.execute_func(target, self.logger, update)
 
         except APIException as exc:
             self.logger.info(f"{type(exc).__name__}: {exc.message} ({exc.status}, {exc.details})")
-            update.callback_query.answer(text=exc.message, show_alert=True)
+            await update.callback_query.answer(text=exc.message, show_alert=True)
 
         except APIConnectionException as exc:
             self.logger.exception(f"{type(exc).__name__}: {exc.message} ({exc.exc}: {exc.exc.args}, {exc.details})")
-            update.callback_query.answer(
+            await update.callback_query.answer(
                 text="There are temporary networking problems. Please try again later.",
                 show_alert=True
             )
@@ -233,13 +235,13 @@ class BaseCallbackQuery(_CommonBase):
 
         except Exception as exc:
             self.logger.warning(f"{type(exc).__name__}: {exc!s}")
-            update.callback_query.answer(
+            await update.callback_query.answer(
                 text="There was an error processing your request. You may file a bug report.",
                 show_alert=True
             )
             raise
 
-    def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
+    async def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
         """
         :param update: incoming Telegram update
         :type update: telegram.Update
@@ -279,13 +281,13 @@ class BaseCallbackQuery(_CommonBase):
                 target = self.targets[available[0]]
 
         except (IndexError, ValueError, TypeError, RuntimeError):
-            update.callback_query.answer(
+            await update.callback_query.answer(
                 text="There was an error processing your request. You may file a bug report.",
                 show_alert=True
             )
             raise
 
-        self._run((target, update))
+        await self._run((target, update))
 
 
 class BaseInlineQuery(_CommonBase):
@@ -303,7 +305,7 @@ class BaseInlineQuery(_CommonBase):
         self.client: client.AsyncMateBotSDKForTelegram = client.client
         self.config = config.config
 
-    def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
+    async def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
         """
         :param update: incoming Telegram update
         :type update: telegram.Update
@@ -319,7 +321,7 @@ class BaseInlineQuery(_CommonBase):
         query = update.inline_query
         self.logger.debug(f"{type(self).__name__} by {query.from_user.name} with '{query.query}'")
         self.client.patch_user_db_from_update(update)
-        self.run(query)
+        await self.run(query)
 
     def get_result_id(self, *args) -> str:
         """
@@ -365,7 +367,7 @@ class BaseInlineQuery(_CommonBase):
             input_message_content=telegram.InputTextMessageContent(
                 message_text=msg_text,
                 parse_mode=parse_mode,
-                disable_web_page_preview=True
+                link_preview_options=telegram.LinkPreviewOptions(is_disabled=True)
             )
         )
 
@@ -379,7 +381,7 @@ class BaseInlineQuery(_CommonBase):
 
         raise NotImplementedError("Overwrite the BaseInlineQuery.get_help() method in a subclass")
 
-    def run(self, query: telegram.InlineQuery) -> None:
+    async def run(self, query: telegram.InlineQuery) -> None:
         """
         Perform feature-specific operations
 
@@ -407,7 +409,7 @@ class BaseInlineResult(_CommonBase):
         self.client: client.AsyncMateBotSDKForTelegram = client.client
         self.config = config.config
 
-    def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
+    async def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
         """
         :param update: incoming Telegram update
         :type update: telegram.Update
@@ -423,9 +425,9 @@ class BaseInlineResult(_CommonBase):
         result = update.chosen_inline_result
         self.logger.debug(f"{type(self).__name__} by {result.from_user.name} with '{result.result_id}'")
         self.client.patch_user_db_from_update(update)
-        self.run(result, context.bot)
+        await self.run(result, context.bot)
 
-    def run(self, result: telegram.ChosenInlineResult, bot: telegram.Bot) -> None:
+    async def run(self, result: telegram.ChosenInlineResult, bot: telegram.Bot) -> None:
         """
         Perform feature-specific operations
 
@@ -471,7 +473,7 @@ class BaseMessage(_CommonBase):
 
         raise NotImplementedError("Overwrite the BaseMessage.run() method in a subclass")
 
-    def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
+    async def __call__(self, update: telegram.Update, context: telegram.ext.CallbackContext) -> None:
         """
         :param update: incoming Telegram update
         :type update: telegram.Update
@@ -483,4 +485,4 @@ class BaseMessage(_CommonBase):
 
         msg = update.effective_message
         self.logger.debug(f"{type(self).__name__} by {msg.from_user.name}: '{msg.text}'")
-        util.execute_func(self.run, self.logger, msg, context)
+        await util.execute_func(self.run, self.logger, msg, context)

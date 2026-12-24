@@ -107,7 +107,7 @@ class PollCommand(BaseCommand):
             telegram.InlineKeyboardButton("Don't open a poll now", callback_data=f(None))
         ]])
 
-        util.safe_call(
+        await util.safe_call(
             lambda: update.effective_message.reply_text(content, reply_markup=keyboard, parse_mode="Markdown"),
             lambda: update.effective_message.reply_text(content, reply_markup=keyboard)
         )
@@ -134,10 +134,13 @@ class PollCallbackQuery(BaseCallbackQuery):
     async def dont_open(self, update: telegram.Update) -> None:
         _, _, _, original_sender = self.data.split(" ")
         if update.callback_query.from_user.id != int(original_sender):
-            update.callback_query.answer("Only the creator of this poll request can use it!")
+            await update.callback_query.answer("Only the creator of this poll request can use it!")
             return
-        update.callback_query.message.edit_text("You chose not to open a poll right now.", reply_markup=None)
-        update.callback_query.answer("No poll has been opened")
+        await util.get_callback_message(update.callback_query).edit_text(
+            "You chose not to open a poll right now.",
+            reply_markup=None
+        )
+        await update.callback_query.answer("No poll has been opened")
 
     async def new(self, update: telegram.Update) -> None:
         """
@@ -154,7 +157,7 @@ class PollCallbackQuery(BaseCallbackQuery):
         poll_type = schemas.PollVariant(poll_type)
 
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer("Only the creator of this poll request can alter it!")
+            await update.callback_query.answer("Only the creator of this poll request can alter it!")
             return
 
         user = (await self.client.get_users(affected_user))[0]
@@ -164,11 +167,11 @@ class PollCallbackQuery(BaseCallbackQuery):
             self.client,
             lambda p: get_text(self.client, p),
             get_keyboard,
-            update.callback_query.message,
+            util.get_callback_message(update.callback_query),
             shared_messages.ShareType.POLL,
             self.logger
         )
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             f"You have selected the poll type for the new poll about the user {user.name}.",
             reply_markup=telegram.InlineKeyboardMarkup([])
         )
@@ -182,12 +185,14 @@ class PollCallbackQuery(BaseCallbackQuery):
 
         user = await self.client.get_core_user(update.callback_query.from_user)
         response = await get_client_func(poll_id, user)
-        update.callback_query.answer(f"You successfully voted {('against', 'for')[response.vote.vote]} the request.")
+        await update.callback_query.answer(
+            f"You successfully voted {('against', 'for')[response.vote.vote]} the request."
+        )
 
         text = await get_text(self.client, response.poll)
         keyboard = get_keyboard(response.poll)
-        util.update_all_shared_messages(
-            update.callback_query.bot,
+        await util.update_all_shared_messages(
+            update.get_bot(),
             shared_messages.ShareType.POLL,
             poll_id,
             text,
@@ -233,13 +238,13 @@ class PollCallbackQuery(BaseCallbackQuery):
         try:
             poll = await self.client.abort_poll(poll_id, issuer)
         except exceptions.APIException as exc:
-            update.callback_query.answer(exc.message, show_alert=True)
+            await update.callback_query.answer(exc.message, show_alert=True)
             return
 
         text = await get_text(self.client, poll)
         keyboard = get_keyboard(poll)
-        util.update_all_shared_messages(
-            update.callback_query.bot,
+        await util.update_all_shared_messages(
+            update.get_bot(),
             shared_messages.ShareType.POLL,
             poll.id,
             text,
@@ -248,14 +253,14 @@ class PollCallbackQuery(BaseCallbackQuery):
             delete_shared_messages=True,
             job_queue=self.client.job_queue
         )
-        update.callback_query.answer()
+        await update.callback_query.answer()
 
 
 @dispatcher.register_for(schemas.EventType.POLL_CREATED)
 async def _handle_poll_created(event: schemas.Event):
     poll_id = int(event.data["id"])
     poll = (await client.client.get_polls(id=poll_id))[0]
-    util.send_auto_share_messages(
+    await util.send_auto_share_messages(
         client.client.bot,
         shared_messages.ShareType.POLL,
         poll_id,
@@ -269,7 +274,7 @@ async def _handle_poll_created(event: schemas.Event):
 async def _handle_poll_updated(event: schemas.Event):
     poll_id = int(event.data["id"])
     poll = (await client.client.get_polls(id=poll_id))[0]
-    util.update_all_shared_messages(
+    await util.update_all_shared_messages(
         client.client.bot,
         shared_messages.ShareType.POLL,
         poll_id,
@@ -283,7 +288,7 @@ async def _handle_poll_updated(event: schemas.Event):
 async def _handle_poll_closed(event: schemas.Event):
     poll_id = int(event.data["id"])
     poll = (await client.client.get_polls(id=poll_id))[0]
-    util.update_all_shared_messages(
+    await util.update_all_shared_messages(
         client.client.bot,
         shared_messages.ShareType.POLL,
         poll_id,

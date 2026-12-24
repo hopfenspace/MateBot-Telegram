@@ -56,7 +56,7 @@ class AliasCommand(BaseCommand):
         """
 
         if update.effective_chat.type != telegram.Chat.PRIVATE:
-            update.effective_message.reply_text("You should execute this command in private chat only.")
+            await update.effective_message.reply_text("You should execute this command in private chat only.")
             return
 
         user = await self.client.get_core_user(update.effective_message.from_user)
@@ -65,14 +65,14 @@ class AliasCommand(BaseCommand):
             applications = await self.client.get_applications()
             msg = f"You currently have the following registered aliases:\n" \
                   + "\n".join([fmt_alias(alias, applications) for alias in aliases])
-            util.safe_call(
+            await util.safe_call(
                 lambda: update.effective_message.reply_markdown_v2(msg),
                 lambda: update.effective_message.reply_text(msg)
             )
         elif args.subcommand == "accept":
             aliases = await self.client.get_aliases(user_id=user.id, confirmed=False)
             if not aliases:
-                update.effective_message.reply_text("Currently, you have no unconfirmed aliases.")
+                await update.effective_message.reply_text("Currently, you have no unconfirmed aliases.")
             else:
                 msg = "Here's an overview of currently unconfirmed aliases. Clicking on the button will " \
                       "accept the respective alias and allows the owner of the app's account access to your " \
@@ -84,14 +84,14 @@ class AliasCommand(BaseCommand):
                     )]
                     for alias in aliases
                 ] + [[telegram.InlineKeyboardButton("Don't accept any alias now", callback_data=f"alias clear")]]
-                update.effective_message.reply_text(msg, reply_markup=telegram.InlineKeyboardMarkup(keyboard))
+                await update.effective_message.reply_text(msg, reply_markup=telegram.InlineKeyboardMarkup(keyboard))
         elif args.subcommand == "deny":
             aliases = [
                 a for a in await self.client.get_aliases(user_id=user.id)
                 if a.application_id != client.client.app_id
             ]
             if not aliases:
-                update.effective_message.reply_text(
+                await update.effective_message.reply_text(
                     "Currently, you have no aliases other than the Telegram alias. For safety "
                     "purposes, you can't delete the alias because it would lock you out of your "
                     "account. Use another account to delete the Telegram app alias."
@@ -109,7 +109,7 @@ class AliasCommand(BaseCommand):
                     )]
                     for alias in aliases
                 ] + [[telegram.InlineKeyboardButton("Don't deny any alias now", callback_data=f"alias clear")]]
-                update.effective_message.reply_text(msg, reply_markup=telegram.InlineKeyboardMarkup(keyboard))
+                await update.effective_message.reply_text(msg, reply_markup=telegram.InlineKeyboardMarkup(keyboard))
 
 
 class AliasCallbackQuery(BaseCallbackQuery):
@@ -131,16 +131,21 @@ class AliasCallbackQuery(BaseCallbackQuery):
 
     @staticmethod
     async def clear(update: telegram.Update) -> None:
-        msg = update.callback_query.message
-        if msg is not None:
-            update.callback_query.message.edit_text("This message has been cleared.", reply_markup=None)
-        update.callback_query.answer()
+        if update.callback_query.message is not None:
+            await util.get_callback_message(update.callback_query).edit_text(
+                "This message has been cleared.",
+                reply_markup=None
+            )
+        await update.callback_query.answer()
 
     async def _get_alias_and_user(self, update: telegram) -> Optional[Tuple[schemas.Alias, schemas.User]]:
         _, alias_id, original_sender = self.data.split(" ")
         original_sender = int(original_sender)
         if update.callback_query.from_user.id != original_sender:
-            update.callback_query.answer("Only the account owner of this request can confirm it!", show_alert=True)
+            await update.callback_query.answer(
+                "Only the account owner of this request can confirm it!",
+                show_alert=True
+            )
             return
 
         issuer = await self.client.get_core_user(update.callback_query.from_user)
@@ -150,7 +155,7 @@ class AliasCallbackQuery(BaseCallbackQuery):
             return
 
         if aliases[0].user_id != issuer.id:
-            update.callback_query.answer("Only owner of the account can answer this question!", show_alert=True)
+            await update.callback_query.answer("Only owner of the account can answer this question!", show_alert=True)
             return
         return aliases[0], issuer
 
@@ -167,7 +172,10 @@ class AliasCallbackQuery(BaseCallbackQuery):
             return
         msg = f"You successfully confirmed the alias {alias.username} of the application {apps[0].name}. " \
               f"Your accounts are now linked together and will use the same balance, permissions etc."
-        update.callback_query.message.edit_text(msg, reply_markup=telegram.InlineKeyboardMarkup([]))
+        await util.get_callback_message(update.callback_query).edit_text(
+            msg,
+            reply_markup=telegram.InlineKeyboardMarkup([])
+        )
         self.client.shared_messages.delete_messages(shared_messages.ShareType.ALIAS, alias.id)
 
     async def deny(self, update: telegram.Update) -> None:
@@ -177,7 +185,7 @@ class AliasCallbackQuery(BaseCallbackQuery):
         alias, user = result
 
         deletion = await self.client.delete_alias(alias, user)
-        update.callback_query.message.edit_text(
+        await util.get_callback_message(update.callback_query).edit_text(
             "The alias has been deleted. It won't be possible to use it in the future.\n"
             f"You have {len(deletion.aliases)} registered aliases for your account.",
             reply_markup=telegram.InlineKeyboardMarkup([])
@@ -201,7 +209,7 @@ class AliasCallbackQuery(BaseCallbackQuery):
         #     update.callback_query.bot.send_message(receiver, msg)
         #
         # await SDK.drop_alias(alias)
-        # update.callback_query.message.edit_text(
+        # util.get_callback_message(update.callback_query).edit_text(
         #     "The alias has been deleted. It won't be possible to use it in the future.\nThanks for your report.",
         #     reply_markup=telegram.InlineKeyboardMarkup([])
         # )
@@ -247,7 +255,7 @@ async def _handle_alias_confirmation_requested(event: schemas.Event):
         f"Alias username: {alias.username}"
     )
 
-    message = client.client.bot.send_message(
+    message = await client.client.bot.send_message(
         user[0],
         msg,
         reply_markup=telegram.InlineKeyboardMarkup([
@@ -290,12 +298,15 @@ async def _handle_alias_confirmed(event: schemas.Event):
     try:
         if optional_receiver is not None:
             telegram_id, _ = optional_receiver
-            client.client.bot.send_message(telegram_id, text)
+            await client.client.bot.send_message(telegram_id, text)
         for shared_msg in client.client.shared_messages.get_messages(shared_messages.ShareType.ALIAS, alias.id):
-            client.client.bot.delete_message(shared_msg.chat_id, shared_msg.message_id)
+            await client.client.bot.delete_message(shared_msg.chat_id, shared_msg.message_id)
             client.client.shared_messages.delete_message(shared_msg)
     except:
         for shared_msg in client.client.shared_messages.get_messages(shared_messages.ShareType.ALIAS, alias.id):
-            client.client.bot.edit_message_text(text, shared_msg.chat_id, shared_msg.message_id, reply_markup=None)
+            await client.client.bot.edit_message_text(
+                text, shared_msg.chat_id, shared_msg.message_id,
+                reply_markup=None
+            )
             client.client.shared_messages.delete_message(shared_msg)
         raise

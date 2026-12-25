@@ -181,7 +181,7 @@ class VouchCallbackQuery(BaseCallbackQuery):
             "^vouch",
             {
                 "add": self.add,
-                "vouch": self.add,
+                "start": self.add,
                 "remove": self.remove,
                 "stop": self.remove
             }

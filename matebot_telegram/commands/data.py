@@ -71,7 +71,7 @@ class DataCommand(BaseCommand):
         open_created_refunds = [r for r in created_refunds if r.active]
         open_relevant_polls = [p for p in relevant_polls if p.active]
         transactions = list(sorted(await self.client.get_transactions(member_id=user.id), key=lambda t: t.timestamp))
-        last_transaction = (transactions and time.asctime(time.localtime(int(transactions[0].timestamp)))) or None
+        last_transaction = (transactions and time.asctime(time.localtime(int(transactions[-1].timestamp)))) or None
 
         result = (
             f"Overview over currently stored data for {user.name}:\n"

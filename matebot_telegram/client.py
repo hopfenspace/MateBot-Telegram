@@ -81,9 +81,9 @@ class AsyncMateBotSDKForTelegram(AsyncSDK):
         raise err.AmbiguousUserSpec(f"Multiple users found for '{identifier}'. Please ensure unambiguous usernames.")
 
     async def _ensure_not_existing(self, session: persistence.Session, telegram_user: telegram.User) -> Optional[_User]:
-        existing_user = session.query(persistence.TelegramUser).get(telegram_user.id)
+        existing_user = session.get(persistence.TelegramUser, telegram_user.id)
         if existing_user is not None:
-            record = session.query(persistence.RegistrationProcess).get(telegram_user.id)
+            record = session.get(persistence.RegistrationProcess, telegram_user.id)
             if record is not None:
                 session.delete(record)
                 session.commit()
@@ -92,7 +92,7 @@ class AsyncMateBotSDKForTelegram(AsyncSDK):
 
     @staticmethod
     def _handle_new_user_update(user_id: int, telegram_user: telegram.User, session: persistence.Session):
-        record = session.query(persistence.RegistrationProcess).get(telegram_user.id)
+        record = session.get(persistence.RegistrationProcess, telegram_user.id)
         if record is not None:
             session.delete(record)
         session.commit()

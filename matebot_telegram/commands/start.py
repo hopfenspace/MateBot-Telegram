@@ -150,7 +150,7 @@ class StartCallbackQuery(BaseCallbackQuery):
             raise ValueError("Wrong Telegram ID")
 
         with self.client.get_new_session() as session:
-            record = session.query(persistence.RegistrationProcess).get(sender)
+            record = session.get(persistence.RegistrationProcess, sender)
             if record is not None:
                 session.delete(record)
                 session.commit()
@@ -166,7 +166,7 @@ class StartCallbackQuery(BaseCallbackQuery):
             raise ValueError("Wrong Telegram ID")
 
         with self.client.get_new_session() as session:
-            registration: persistence.RegistrationProcess = session.query(persistence.RegistrationProcess).get(sender)
+            registration: persistence.RegistrationProcess = session.get(persistence.RegistrationProcess, sender)
             if registration is None:
                 await util.get_callback_message(update.callback_query).edit_text(
                     "This feature can't be used, use /start to begin registration."
@@ -195,7 +195,7 @@ class StartCallbackQuery(BaseCallbackQuery):
             raise ValueError("Wrong Telegram ID")
 
         with self.client.get_new_session() as session:
-            record = session.query(persistence.RegistrationProcess).get(sender)
+            record = session.get(persistence.RegistrationProcess, sender)
             if record is not None:
                 record.application_id = -1
             else:
@@ -223,7 +223,7 @@ class StartCallbackQuery(BaseCallbackQuery):
             raise ValueError("Expected to find one app but this app")
 
         with self.client.get_new_session() as session:
-            record = session.query(persistence.RegistrationProcess).get(sender)
+            record = session.get(persistence.RegistrationProcess, sender)
             if record is not None:
                 record.application_id = app_id
             else:

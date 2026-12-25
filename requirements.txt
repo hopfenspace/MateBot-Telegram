@@ -1,5 +1,5 @@
 httpx~=0.28
 pydantic~=1.10,>=1.10.25
 python-telegram-bot[job-queue]~=22.8
-SQLAlchemy~=1.4,>=1.4.54
+SQLAlchemy~=2.0,>=2.0.59
 tornado~=6.5

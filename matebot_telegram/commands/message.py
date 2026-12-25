@@ -20,7 +20,7 @@ class CatchallReplyMessage(BaseMessage):
     async def run(self, msg: telegram.Message, context: telegram.ext.CallbackContext) -> None:
         sender = msg.from_user.id
         with self.client.get_new_session() as session:
-            record = session.query(persistence.RegistrationProcess).get(msg.from_user.id)
+            record = session.get(persistence.RegistrationProcess, msg.from_user.id)
             if record is None:
                 # No message is expected if the user isn't currently signing up
                 return

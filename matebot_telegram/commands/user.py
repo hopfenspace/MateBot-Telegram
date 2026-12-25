@@ -37,7 +37,11 @@ async def _handle_user_softly_deleted(event: schemas.Event):
         "All data related to your user account has been deleted, too. If you want to "
         "use the bot in the future, you need to use /start to create a new user account."
     )
-    await client.client.bot.send_message(telegram_id, text, disable_notification=False)
+    try:
+        await client.client.bot.send_message(telegram_id, text, disable_notification=False)
+    except telegram.error.TelegramError as exc:
+        # The user may have blocked the bot
+        logger.warning(f"Failed to notify {telegram_id} about the deleted account: {type(exc).__name__}: {exc!s}")
 
     for msg in popped_messages:
         try:
@@ -46,6 +50,8 @@ async def _handle_user_softly_deleted(event: schemas.Event):
                 msg.chat_id,
                 msg.message_id
             )
-        except telegram.error.BadRequest as exc:
-            # The user may have deleted the message
-            logger.warning(f"Failed to block message {msg.message_id} in chat {msg.chat_id}: {exc}")
+        except telegram.error.TelegramError as exc:
+            # The user may have deleted the message or blocked the bot
+            logger.warning(
+                f"Failed to block message {msg.message_id} in chat {msg.chat_id}: {type(exc).__name__}: {exc!s}"
+            )

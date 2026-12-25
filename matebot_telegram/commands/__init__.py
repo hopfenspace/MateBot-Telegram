@@ -48,6 +48,9 @@ async def setup(application: _Application):
     from .vouch import VouchCommand, VouchCallbackQuery
     from .zwegat import ZwegatCommand
 
+    # This module only registers a handler for API callbacks
+    from . import user
+
     from .. import config
     if not hasattr(config, "config"):
         raise RuntimeError("Initialize the config module completely before executing this function!")

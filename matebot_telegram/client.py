@@ -82,13 +82,19 @@ class AsyncMateBotSDKForTelegram(AsyncSDK):
 
     async def _ensure_not_existing(self, session: persistence.Session, telegram_user: telegram.User) -> Optional[_User]:
         existing_user = session.get(persistence.TelegramUser, telegram_user.id)
-        if existing_user is not None:
-            record = session.get(persistence.RegistrationProcess, telegram_user.id)
-            if record is not None:
-                session.delete(record)
-                session.commit()
-            return await self.get_user(existing_user.user_id)
-        return None
+        if existing_user is None:
+            return None
+        users = await self.get_users(id=existing_user.user_id, active=True)
+        if not users:
+            # The core user has been deleted, but the bot missed the event
+            session.delete(existing_user)
+            session.commit()
+            return None
+        record = session.get(persistence.RegistrationProcess, telegram_user.id)
+        if record is not None:
+            session.delete(record)
+            session.commit()
+        return users[0]
 
     @staticmethod
     def _handle_new_user_update(user_id: int, telegram_user: telegram.User, session: persistence.Session):

@@ -164,25 +164,34 @@ async def update_all_shared_messages(
     logger.debug(f"Found {len(msgs)} shared messages for {share_type} ({share_id})")
     success = True
     for msg in msgs:
-        success = success and await safe_call(
-            lambda: edit_msg(
-                chat_id=msg.chat_id,
-                message_id=msg.message_id,
-                parse_mode=try_parse_mode,
-                reply_markup=keyboard
-            ),
-            lambda: edit_msg(
-                chat_id=msg.chat_id,
-                message_id=msg.message_id,
-                reply_markup=keyboard
+        try:
+            await safe_call(
+                lambda: edit_msg(
+                    chat_id=msg.chat_id,
+                    message_id=msg.message_id,
+                    parse_mode=try_parse_mode,
+                    reply_markup=keyboard
+                ),
+                lambda: edit_msg(
+                    chat_id=msg.chat_id,
+                    message_id=msg.message_id,
+                    reply_markup=keyboard
+                )
             )
-        )
-        logger.debug(f"Updated message {msg.message_id} in chat {msg.chat_id} by {share_type} ({share_id})")
+        except telegram.error.TelegramError as exc:
+            success = False
+            logger.warning(
+                f"Failed to update message {msg.message_id} in chat {msg.chat_id} "
+                f"by {share_type} ({share_id}): {type(exc).__name__}: {exc!s}"
+            )
+        else:
+            logger.debug(f"Updated message {msg.message_id} in chat {msg.chat_id} by {share_type} ({share_id})")
     if success:
         logger.debug("Successfully updated all shared messages")
     else:
         logger.warning(f"Failed to update at least one shared message for {share_type} {share_id}")
-    if delete_shared_messages:
+    # Keep the entries after errors, since the event of the core often leads to another attempt
+    if delete_shared_messages and success:
         client.client.shared_messages.delete_messages(share_type, share_id)
         logger.debug(f"Dropped the shared message database entry for {share_type} {share_id}")
     return success

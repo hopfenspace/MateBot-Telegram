@@ -103,9 +103,11 @@ class BaseCommand(_CommonBase):
 
         raise NotImplementedError("Overwrite the BaseCommand.run() method in a subclass")
 
-    async def _run(self, values: Tuple[Namespace, telegram.Update, telegram.ext.CallbackContext]):
-        args, update, context = values
+    async def _run(self, update: telegram.Update):
         try:
+            args = await self.parser.parse(update.effective_message)
+            self.logger.debug(f"Parsed {self.name}'s arguments: {args}")
+            self.client.patch_user_db_from_update(update)
             await util.execute_func(self.run, self.logger, args, update)
 
         except APIConnectionException as exc:
@@ -141,23 +143,8 @@ class BaseCommand(_CommonBase):
         :return: None
         """
 
-        try:
-            self.logger.debug(f"{type(self).__name__} by {update.effective_message.from_user.name}")
-
-            args = await self.parser.parse(update.effective_message)
-            self.logger.debug(f"Parsed {self.name}'s arguments: {args}")
-            self.client.patch_user_db_from_update(update)
-
-        except err.MateBotException as exc:
-            msg = str(exc)
-            await util.safe_call(
-                lambda: update.effective_message.reply_markdown(msg),
-                lambda: update.effective_message.reply_text(msg),
-                logger=self.logger
-            )
-
-        else:
-            await self._run((args, update, context))
+        self.logger.debug(f"{type(self).__name__} by {update.effective_message.from_user.name}")
+        await self._run(update)
 
 
 class BaseCallbackQuery(_CommonBase):
@@ -485,4 +472,8 @@ class BaseMessage(_CommonBase):
 
         msg = update.effective_message
         self.logger.debug(f"{type(self).__name__} by {msg.from_user.name}: '{msg.text}'")
-        await util.execute_func(self.run, self.logger, msg, context)
+        try:
+            await util.execute_func(self.run, self.logger, msg, context)
+        except APIConnectionException as exc:
+            self.logger.exception(f"API connectivity problem @ {type(self).__name__} ({exc.exc})")
+            await msg.reply_text("There are temporary networking problems. Please try again later.")

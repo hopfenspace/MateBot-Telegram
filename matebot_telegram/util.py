@@ -180,20 +180,24 @@ async def update_all_shared_messages(
             )
         except telegram.error.TelegramError as exc:
             success = False
+            # Other errors may be temporary, and the event of the core often leads to another attempt
+            done = isinstance(
+                exc, (telegram.error.BadRequest, telegram.error.ChatMigrated, telegram.error.Forbidden)
+            )
             logger.warning(
                 f"Failed to update message {msg.message_id} in chat {msg.chat_id} "
                 f"by {share_type} ({share_id}): {type(exc).__name__}: {exc!s}"
             )
         else:
+            done = True
             logger.debug(f"Updated message {msg.message_id} in chat {msg.chat_id} by {share_type} ({share_id})")
+        if delete_shared_messages and done:
+            client.client.shared_messages.delete_message(msg)
+            logger.debug(f"Dropped the database entry of message {msg.message_id} in chat {msg.chat_id}")
     if success:
         logger.debug("Successfully updated all shared messages")
     else:
         logger.warning(f"Failed to update at least one shared message for {share_type} {share_id}")
-    # Keep the entries after errors, since the event of the core often leads to another attempt
-    if delete_shared_messages and success:
-        client.client.shared_messages.delete_messages(share_type, share_id)
-        logger.debug(f"Dropped the shared message database entry for {share_type} {share_id}")
     return success
 
 

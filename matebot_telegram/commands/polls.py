@@ -126,7 +126,7 @@ class PollCallbackQuery(BaseCallbackQuery):
                 "dont-open": self.dont_open,
                 "new": self.new,
                 "approve": self.approve,
-                "disapprove": self.approve,
+                "disapprove": self.disapprove,
                 "abort": self.abort
             }
         )

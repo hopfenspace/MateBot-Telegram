@@ -90,7 +90,7 @@ class StartCallbackQuery(BaseCallbackQuery):
                 if not (await self.client.get_users(name=e, active=True))
             ]
             if not usernames:
-                self.data = f"start set-name {sender}"
+                self.data = f"set-name {sender}"
                 await self.set_name(update)
                 return
 

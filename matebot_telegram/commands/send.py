@@ -2,6 +2,8 @@
 MateBot command executor classes for /send and its callback queries
 """
 
+import html
+
 import telegram
 from matebot_sdk.exceptions import APIException
 
@@ -32,11 +34,11 @@ class SendCommand(BaseCommand):
 
         self.parser.add_argument("amount", type=amount_type)
         self.parser.add_argument("receiver", type=any_user_type)
-        self.parser.add_argument("reason", default="<no description>", nargs="*")
+        self.parser.add_argument("reason", nargs="*")
         second_usage = self.parser.new_usage()
         second_usage.add_argument("receiver", type=any_user_type)
         second_usage.add_argument("amount", type=amount_type)
-        second_usage.add_argument("reason", default="<no description>", nargs="*")
+        second_usage.add_argument("reason", nargs="*")
 
     async def run(self, args: Namespace, update: telegram.Update) -> None:
         """
@@ -47,16 +49,18 @@ class SendCommand(BaseCommand):
         :return: None
         """
 
-        if isinstance(args.reason or [], list):
-            reason = "send: " + " ".join(map(str, args.reason))
-        else:
-            reason = "send: " + str(args.reason)
+        reason = "send: " + (" ".join(args.reason) or "<no description>")
 
         issuer = await self.client.get_core_user(update.effective_message.from_user)
         if issuer.privilege < issuer.privilege.VOUCHED:
             await update.effective_message.reply_text(
                 "You are not permitted to use this feature. See /help for details."
             )
+            return
+
+        # The core limits the description including its prefix to 255 characters
+        if len(reason) > 255:
+            await update.effective_message.reply_text("Your description is too long (max 249 characters).")
             return
 
         def e(variant: str) -> str:
@@ -67,17 +71,11 @@ class SendCommand(BaseCommand):
             telegram.InlineKeyboardButton("CONFIRM", callback_data=e("confirm")),
             telegram.InlineKeyboardButton("ABORT", callback_data=e("abort"))
         ]])
-        await util.safe_call(
-            lambda: update.effective_message.reply_markdown(
-                f"Do you want to send {formatted_amount} to {args.receiver.name}?\nDescription: `{reason}`",
-                reply_markup=keyboard
-            ),
-            lambda: update.effective_message.reply_text(
-                f"Do you want to send {formatted_amount} to {args.receiver.name}?\n\n"
-                f"Attention: Since your description contains forbidden characters like underscores "
-                f"or apostrophes, the description '<no reason>' will be used as a fallback value.",
-                reply_markup=keyboard
-            )
+        # The description is read back from the code entity of this message when confirming the transaction
+        await update.effective_message.reply_html(
+            f"Do you want to send {formatted_amount} to {html.escape(args.receiver.name)}?\n"
+            f"Description: <code>{html.escape(reason)}</code>",
+            reply_markup=keyboard
         )
 
 

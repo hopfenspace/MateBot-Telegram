@@ -112,14 +112,14 @@ async def show_updated_group_operation(
             logger.warning(f"Failed to edit shared msg of {share_type} {operation_id}: {type(exc).__name__}: {exc!s}")
         else:
             sdk.shared_messages.delete_message_by(
-                shared_messages.ShareType.COMMUNISM,
+                share_type,
                 operation_id,
                 edited_message.chat_id,
                 edited_message.message_id
             )
 
     sdk.shared_messages.add_message_by(
-        shared_messages.ShareType.COMMUNISM,
+        share_type,
         operation_id,
         new_message.chat_id,
         new_message.message_id

@@ -134,7 +134,10 @@ class ForwardReplyMessage(BaseMessage):
             await msg.reply_to_message.delete()
             return
 
-        new_message = await msg.get_bot().send_message(telegram_user[0], f"Forwarding a new {collective_id} to you ...")
+        new_message = await msg.get_bot().send_message(
+            telegram_user[0],
+            f"Forwarding a new {collective_type} to you ..."
+        )
 
         if collective_type == "communism":
             collective: schemas.Communism

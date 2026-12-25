@@ -23,18 +23,19 @@ async def new_group_operation(
         share_type: shared_messages.ShareType,
         logger: logging.Logger,
         send_auto_shared_messages: bool = True
-):
+) -> bool:
     """
     Create a new group operation and send out auto-shared messages
 
-    A group operation is currently only a communism, poll or refund.
+    A group operation is currently only a communism, poll or refund. Returns
+    False if the operation was rejected, in which case the user was informed.
     """
 
     try:
         result = await awaitable
     except exceptions.APIException as exc:
         await reply_message.reply_text(exc.message)
-        return
+        return False
 
     text = await get_text(result)
     keyboard = get_keyboard(result)
@@ -58,6 +59,7 @@ async def new_group_operation(
             excluded=[message.chat_id],
             job_queue=sdk.job_queue
         )
+    return True
 
 
 async def show_updated_group_operation(

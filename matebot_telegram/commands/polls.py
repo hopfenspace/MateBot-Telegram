@@ -162,7 +162,7 @@ class PollCallbackQuery(BaseCallbackQuery):
 
         user = (await self.client.get_users(affected_user))[0]
         issuer = await self.client.get_core_user(update.callback_query.from_user)
-        await _common.new_group_operation(
+        created = await _common.new_group_operation(
             self.client.create_poll(affected_user, issuer, poll_type),
             self.client,
             lambda p: get_text(self.client, p),
@@ -171,8 +171,11 @@ class PollCallbackQuery(BaseCallbackQuery):
             shared_messages.ShareType.POLL,
             self.logger
         )
+        text = f"You have selected the poll type for the new poll about the user {user.name}."
+        if not created:
+            text = f"The poll about the user {user.name} has not been created."
         await util.get_callback_message(update.callback_query).edit_text(
-            f"You have selected the poll type for the new poll about the user {user.name}.",
+            text,
             reply_markup=telegram.InlineKeyboardMarkup([])
         )
 

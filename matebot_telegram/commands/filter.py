@@ -11,7 +11,7 @@ from .. import client
 
 class CommandMessageFilter(telegram.ext.filters.UpdateFilter):
     """
-    Update filter for messages which are telegram bot commands starting with '/'
+    Update filter for messages which are telegram bot commands starting with '/', except for those of other bots
     """
 
     def __init__(self, allow_edits: bool, *_):
@@ -25,7 +25,8 @@ class CommandMessageFilter(telegram.ext.filters.UpdateFilter):
         cmd = telegram.MessageEntity.BOT_COMMAND
         if msg.from_user.is_bot or not msg.entities or msg.entities[0].type != cmd or not msg.text.startswith("/"):
             return False
-        return True
+        _, _, bot_name = msg.parse_entity(msg.entities[0]).partition("@")
+        return not bot_name or bot_name.lower() == client.client.bot.username.lower()
 
 
 class ReplyMessageHandlerFilter(telegram.ext.filters.UpdateFilter):

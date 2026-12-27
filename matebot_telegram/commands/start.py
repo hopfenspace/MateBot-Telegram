@@ -204,7 +204,10 @@ class StartCallbackQuery(BaseCallbackQuery):
             session.commit()
 
             await util.get_callback_message(update.callback_query).edit_text(
-                "Which username to you want to use for your account? Please reply directly to this message."
+                "Which username do you want to use for your account? Please reply directly to this message.",
+                reply_markup=telegram.InlineKeyboardMarkup([[
+                    telegram.InlineKeyboardButton("ABORT SIGN-UP", callback_data=f"start abort {sender}")
+                ]])
             )
 
     async def select_app(self, update: telegram.Update):
@@ -234,5 +237,8 @@ class StartCallbackQuery(BaseCallbackQuery):
         await util.get_callback_message(update.callback_query).edit_text(
             "What's the username you have used across the MateBot instances? "
             "It's required to connect your new account with the existing one. "
-            "Please reply to this message directly."
+            "Please reply to this message directly.",
+            reply_markup=telegram.InlineKeyboardMarkup([[
+                telegram.InlineKeyboardButton("ABORT SIGN-UP", callback_data=f"start abort {sender}")
+            ]])
         )

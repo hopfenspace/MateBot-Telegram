@@ -16,6 +16,8 @@ from . import api_callback, client, commands, config, util
 # Other loggers would be disabled while loading the logging configuration, since this module was already imported
 logger = logging.getLogger()
 
+RATE_LIMITER_MAX_RETRIES: int = 3
+
 _callback_server: Optional[tornado.httpserver.HTTPServer] = None
 
 
@@ -85,6 +87,7 @@ def build(configuration: config.Configuration) -> telegram.ext.Application:
         telegram.ext.ApplicationBuilder()
         .token(configuration.token)
         .concurrent_updates(configuration.workers)
+        .rate_limiter(telegram.ext.AIORateLimiter(max_retries=RATE_LIMITER_MAX_RETRIES))
         .post_init(_post_init)
         .post_stop(_post_stop)
         .build()

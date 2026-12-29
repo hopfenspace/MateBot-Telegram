@@ -18,6 +18,8 @@ from . import client, config, shared_messages
 
 
 MAX_TRACEBACK_LENGTH: int = telegram.constants.MessageLimit.MAX_TEXT_LENGTH - 96
+SHARED_MESSAGE_EDIT_RETRIES: int = 3
+SHARED_MESSAGE_EDIT_RETRY_DELAY: float = 1.0
 
 _logger = logging.getLogger("util")
 _auto_send_lock = asyncio.Lock()
@@ -123,6 +125,36 @@ async def send_auto_share_messages(
     return True
 
 
+async def _edit_shared_message(
+        bot: telegram.Bot,
+        text: str,
+        logger: logging.Logger,
+        retries: int = SHARED_MESSAGE_EDIT_RETRIES,
+        retry_delay: float = SHARED_MESSAGE_EDIT_RETRY_DELAY,
+        **kwargs
+) -> None:
+    """
+    Edit a shared message, ignoring unchanged content and retrying on timeouts
+    """
+
+    for attempt in range(retries + 1):
+        try:
+            await bot.edit_message_text(text=text, **kwargs)
+            return
+        except telegram.error.BadRequest as exc:
+            if not str(exc).startswith("Message is not modified: specified new message content"):
+                raise
+            return
+        except telegram.error.TimedOut:
+            if attempt >= retries:
+                raise
+            logger.warning(
+                f"Editing message {kwargs.get('message_id')} in chat {kwargs.get('chat_id')} "
+                f"timed out, retrying ({attempt + 1}/{retries})..."
+            )
+            await asyncio.sleep(retry_delay * (attempt + 1))
+
+
 async def update_all_shared_messages(
         bot: telegram.Bot,
         share_type: shared_messages.ShareType,
@@ -152,13 +184,6 @@ async def update_all_shared_messages(
         job_queue.run_once(_update_all_shared_messages, 0, job_kwargs={"misfire_grace_time": None})
         return True
 
-    async def edit_msg(**kwargs):
-        try:
-            await bot.edit_message_text(text=text, **kwargs)
-        except telegram.error.BadRequest as exc:
-            if not str(exc).startswith("Message is not modified: specified new message content"):
-                raise
-
     logger = logger or _logger
     msgs = client.client.shared_messages.get_messages(share_type, share_id)
     logger.debug(f"Found {len(msgs)} shared messages for {share_type} ({share_id})")
@@ -166,13 +191,19 @@ async def update_all_shared_messages(
     for msg in msgs:
         try:
             await safe_call(
-                lambda: edit_msg(
+                lambda msg=msg: _edit_shared_message(
+                    bot,
+                    text,
+                    logger,
                     chat_id=msg.chat_id,
                     message_id=msg.message_id,
                     parse_mode=try_parse_mode,
                     reply_markup=keyboard
                 ),
-                lambda: edit_msg(
+                lambda msg=msg: _edit_shared_message(
+                    bot,
+                    text,
+                    logger,
                     chat_id=msg.chat_id,
                     message_id=msg.message_id,
                     reply_markup=keyboard
